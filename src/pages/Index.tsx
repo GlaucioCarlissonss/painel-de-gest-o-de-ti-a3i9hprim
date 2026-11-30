@@ -106,7 +106,7 @@ export default function Index() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-400 font-medium">
-            Sessão de {HOJE_MOCK.toLocaleDateString('pt-BR')} · Dados de demonstração
+            Sessão de {HOJE_MOCK.toLocaleDateString('pt-BR')} · Dados do banco
           </span>
         </div>
       </div>

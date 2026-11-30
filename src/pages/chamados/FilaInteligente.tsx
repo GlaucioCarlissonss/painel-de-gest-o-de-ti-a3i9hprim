@@ -2,6 +2,7 @@
 // SLA mais curto, carga de trabalho por atendente e "Minha Fila" por técnico.
 import { useState } from 'react'
 import { ListOrdered, Gauge, UserRound } from 'lucide-react'
+import { useAppData } from '@/state/AppDataContext'
 import {
   Select,
   SelectContent,
@@ -9,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Chamado, TECNICOS } from '@/data/mockData'
+import { Chamado } from '@/data/mockData'
 import {
   cargaPorTecnico,
   ordenarFila,
@@ -20,8 +21,6 @@ import {
 import { BadgePrioridade, BadgeSla, AvatarTecnico, iniciaisDe } from '@/components/badgesOperacao'
 import { cn } from '@/lib/utils'
 
-const nivelDe = (nome: string | undefined) => TECNICOS.find((t) => t.nome === nome)?.nivel ?? '—'
-
 interface Props {
   chamados: Chamado[]
   onAbrirDetalhe: (id: string) => void
@@ -29,10 +28,13 @@ interface Props {
 }
 
 export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }: Props) {
-  const [tecnico, setTecnico] = useState(TECNICOS[0].nome)
+  const { tecnicos } = useAppData()
+  const [tecnico, setTecnico] = useState('')
+  const nivelDe = (nome: string | undefined) => tecnicos.find((t) => t.nome === nome)?.nivel ?? '—'
+  const tecnicoSelecionado = tecnico || tecnicos[0]?.nome || ''
   const fila = ordenarFila(chamados)
-  const cargas = cargaPorTecnico(TECNICOS, chamados)
-  const minhaFila = fila.filter((f) => f.chamado.tecnico === tecnico)
+  const cargas = cargaPorTecnico(tecnicos, chamados)
+  const minhaFila = fila.filter((f) => f.chamado.tecnico === tecnicoSelecionado)
   const naoAtribuidos = fila.filter((f) => !f.chamado.tecnico)
 
   return (
@@ -80,7 +82,7 @@ export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }
                     <SelectValue placeholder="Designar…" />
                   </SelectTrigger>
                   <SelectContent>
-                    {TECNICOS.map((t) => (
+                    {tecnicos.map((t) => (
                       <SelectItem key={t.id} value={t.nome}>
                         {t.nome} · {t.nivel}
                       </SelectItem>
@@ -144,12 +146,12 @@ export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }
           <header className="px-4 py-3 border-b border-blue-100">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-800">Minha Fila</h3>
-              <Select value={tecnico} onValueChange={setTecnico}>
+              <Select value={tecnicoSelecionado} onValueChange={setTecnico}>
                 <SelectTrigger className="h-7 w-[170px] text-xs bg-white">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TECNICOS.map((t) => (
+                  {tecnicos.map((t) => (
                     <SelectItem key={t.id} value={t.nome}>
                       {t.nome} · {t.nivel}
                     </SelectItem>
@@ -161,7 +163,7 @@ export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }
           <ul className="divide-y divide-blue-100/70">
             {minhaFila.length === 0 && (
               <li className="text-sm text-slate-400 text-center py-6">
-                Nada na fila de {tecnico.split(' ')[0]}
+                Nada na fila de {tecnicoSelecionado.split(' ')[0]}
               </li>
             )}
             {minhaFila.map(({ chamado: c }) => (

@@ -11,8 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Chamado, COLUNAS_KANBAN, StatusChamado, TECNICOS } from '@/data/mockData'
+import { Chamado, COLUNAS_KANBAN, StatusChamado } from '@/data/mockData'
 import { ROTULO_SLA, slaStatusDe, textoRestanteSLA } from '@/lib/regras'
+import { useAppData } from '@/state/AppDataContext'
 import {
   BadgePrioridade,
   BadgeStatusChamado,
@@ -55,6 +56,7 @@ interface Props {
 }
 
 export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar }: Props) {
+  const { tecnicos } = useAppData()
   const [tecnicoSel, setTecnicoSel] = useState<string>(chamado.tecnico ?? '')
   const idx = COLUNAS_KANBAN.indexOf(chamado.status)
   const sla = slaStatusDe(chamado)
@@ -140,7 +142,7 @@ export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar 
               </p>
               <p className="text-xs text-slate-500">
                 {chamado.tecnico
-                  ? TECNICOS.find((t) => t.nome === chamado.tecnico)?.nivel
+                  ? tecnicos.find((t) => t.nome === chamado.tecnico)?.nivel
                   : 'Aguardando fila inteligente ou designação manual'}
               </p>
             </div>
@@ -158,7 +160,7 @@ export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar 
                 <SelectValue placeholder="Escolher técnico" />
               </SelectTrigger>
               <SelectContent>
-                {TECNICOS.map((t) => (
+                {tecnicos.map((t) => (
                   <SelectItem key={t.id} value={t.nome}>
                     {t.nome} · {t.nivel} ({t.especialidades.join(', ')})
                   </SelectItem>

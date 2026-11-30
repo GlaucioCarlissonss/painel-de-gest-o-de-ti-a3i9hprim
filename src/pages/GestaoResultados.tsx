@@ -54,7 +54,7 @@ export default function GestaoResultados() {
         </div>
         <span className="inline-flex items-center gap-1.5 self-start px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium">
           <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-          Dados de demonstração
+          Dados do banco
         </span>
       </div>
 

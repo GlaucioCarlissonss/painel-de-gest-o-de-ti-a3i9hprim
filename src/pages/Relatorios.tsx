@@ -88,7 +88,7 @@ export default function Relatorios() {
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-1">
-          <Database className="w-3.5 h-3.5" /> Dados de demonstração
+          <Database className="w-3.5 h-3.5" /> Dados do banco
         </span>
       </header>
 

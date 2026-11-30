@@ -97,7 +97,7 @@ export default function Layout() {
 
         <div className="flex items-center gap-2">
           <span className="hidden sm:inline-flex px-2 py-0.5 text-[11px] font-medium bg-blue-900/60 text-blue-200 border border-blue-700/50 rounded-full">
-            Demonstração
+            Banco
           </span>
           <div className="w-8 h-8 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center justify-center text-xs font-semibold">
             {USUARIO_LOGADO.iniciais}
@@ -214,7 +214,7 @@ export default function Layout() {
             {/* Demo indicator pill */}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-              <span>Dados de demonstração</span>
+              <span>Dados do banco</span>
             </div>
           </div>
         </header>
@@ -227,7 +227,7 @@ export default function Layout() {
         {/* Global Footer note */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-slate-200 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>ITLoc Gestão v1.0 · Sistema de Locação de Equipamentos de TI & Service Desk</span>
-          <span className="text-slate-400">Ambiente de Demonstração (Mocks em memória)</span>
+          <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>
       </div>
     </div>

@@ -1,31 +1,47 @@
-// Estado global em memória (sem persistência): substitui os mocks estáticos
-// como fonte de verdade da sessão. Ações do usuário (abrir chamado, mover
-// kanban, atribuir técnico, cadastrar/renovar locação) atualizam todas as telas.
-import { createContext, useCallback, useContext, useMemo, useRef, useState, ReactNode } from 'react'
+// Estado global vindo do banco Skip Cloud (PocketBase): as coleções são a fonte
+// de verdade. No mount buscamos tudo via src/services/pbData.ts e assinamos
+// realtime para reagir a mudanças. Cada ação do usuário (abrir chamado, mover
+// kanban, atribuir técnico, cadastrar/renovar locação) grava via API — a tela
+// atualiza pelo realtime, com atualização otimista quando é imediata.
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  ReactNode,
+} from 'react'
+import pb from '@/lib/pocketbase/client'
 import {
   Chamado,
-  CLIENTES,
   EventoTimeline,
   HOJE_MOCK,
   Locacao,
-  MOCK_CHAMADOS,
-  MOCK_LOCACOES,
   StatusChamado,
-  TECNICOS,
   Tecnico,
   TipoChamado,
   USUARIO_LOGADO,
+  Cliente,
 } from '@/data/mockData'
 import {
   EntradaChamado,
   classificarChamado,
   designarAutomatico,
   formatarDataBR,
-  parseDataBR,
   proximoNumeroChamado,
 } from '@/lib/regras'
-
-let SEQ_ID = 100
+import {
+  fetchChamados,
+  fetchClientes,
+  fetchLocacoes,
+  fetchTecnicos,
+  mapChamado,
+  mapLocacao,
+} from '@/services/pbData'
+import { useRealtime } from '@/hooks/use-realtime'
+import { persistirChamado, statusPorVencimento, toRecord } from '@/state/appDataHelpers'
 
 export interface NovaLocacao {
   cliente: string
@@ -38,9 +54,12 @@ export interface NovaLocacao {
 
 interface AppDataContexto {
   agora: Date
+  carregando: boolean
+  seloFonte: 'Dados do banco'
+  erro: string | null
   chamados: Chamado[]
   locacoes: Locacao[]
-  clientes: typeof CLIENTES
+  clientes: Cliente[]
   tecnicos: Tecnico[]
   abrirChamado: (entrada: EntradaChamado, viaPortal?: boolean) => Chamado
   moverChamado: (id: string, novoStatus: StatusChamado) => void
@@ -55,20 +74,84 @@ interface AppDataContexto {
 const Ctx = createContext<AppDataContexto | null>(null)
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
-  const [chamados, setChamados] = useState<Chamado[]>(MOCK_CHAMADOS)
-  const [locacoes, setLocacoes] = useState<Locacao[]>(MOCK_LOCACOES)
+  const [chamados, setChamados] = useState<Chamado[]>([])
+  const [locacoes, setLocacoes] = useState<Locacao[]>([])
+  const [clientes, setClientes] = useState<Cliente[]>([])
+  const [tecnicos, setTecnicos] = useState<Tecnico[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState<string | null>(null)
   const agora = HOJE_MOCK
-  const proximoId = useRef(SEQ_ID)
+
+  const proximoId = useRef(100)
 
   const novoId = useCallback((prefixo: string) => {
     proximoId.current += 1
     return `${prefixo}-n${proximoId.current}`
   }, [])
 
+  /* ------------------------------ carga inicial ------------------------------ */
+  useEffect(() => {
+    let vivo = true
+    async function carregar() {
+      setCarregando(true)
+      setErro(null)
+      try {
+        const [chs, locs, cls, tecs] = await Promise.all([
+          fetchChamados(),
+          fetchLocacoes(),
+          fetchClientes(),
+          fetchTecnicos(),
+        ])
+        if (!vivo) return
+        setChamados(chs)
+        setLocacoes(locs)
+        setClientes(cls)
+        setTecnicos(tecs)
+      } catch (e) {
+        if (vivo) {
+          setErro('Não foi possível carregar os dados do banco. Verifique a conexão.')
+          console.error('Falha na carga inicial do banco:', e)
+        }
+      } finally {
+        if (vivo) setCarregando(false)
+      }
+    }
+    carregar()
+    return () => {
+      vivo = false
+    }
+  }, [])
+
+  /* -------------------------------- realtime --------------------------------- */
+  useRealtime('chamados', ({ record, action }) => {
+    const mapped = mapChamado(record as unknown as Record<string, unknown>)
+    setChamados((prev) => {
+      if (action === 'delete') return prev.filter((c) => c.id !== mapped.id)
+      const idx = prev.findIndex((c) => c.id === mapped.id)
+      if (idx === -1) return [mapped, ...prev]
+      const next = [...prev]
+      next[idx] = mapped
+      return next
+    })
+  })
+  useRealtime('locacoes', ({ record, action }) => {
+    const mapped = mapLocacao(record as unknown as Record<string, unknown>)
+    setLocacoes((prev) => {
+      if (action === 'delete') return prev.filter((l) => l.id !== mapped.id)
+      const idx = prev.findIndex((l) => l.id === mapped.id)
+      if (idx === -1) return [mapped, ...prev]
+      const next = [...prev]
+      next[idx] = mapped
+      return next
+    })
+  })
+
+  /* ------------------------------- chamados ---------------------------------- */
+
   const abrirChamado = useCallback(
     (entrada: EntradaChamado, viaPortal = false): Chamado => {
       const resultado = classificarChamado(entrada, {
-        clientes: CLIENTES,
+        clientes,
         locacoes,
         chamadosExistentes: chamados,
         agora,
@@ -78,7 +161,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const numero = proximoNumeroChamado(chamados)
 
       // Designação automática (projeto → manual, fica sem técnico)
-      const designado = designarAutomatico(entrada.tipo, TECNICOS, chamados)
+      const designado = designarAutomatico(entrada.tipo, tecnicos, chamados)
       const eventos: EventoTimeline[] = [
         {
           id: novoId('ev'),
@@ -89,12 +172,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             : `Chamado aberto pelo gestor (${entrada.tipo})`,
           tipo: 'abertura',
         },
-        ...resultado.motivos.map((m, i) => ({
+        ...resultado.motivos.map((m) => ({
           id: novoId('ev'),
           dataHora: aberturaISO,
           autor: 'Sistema (classificação automática)',
           descricao: m,
-          tipo: (i === 0 ? 'atualizacao' : 'atualizacao') as EventoTimeline['tipo'],
+          tipo: 'atualizacao' as const,
         })),
       ]
       if (designado) {
@@ -124,8 +207,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         })
       }
 
-      const chamado: Chamado = {
-        id: novoId('ch'),
+      const local: Chamado = {
+        id: `temp-${novoId('ch')}`,
         numero,
         cliente: entrada.clienteNome,
         equipamento: entrada.equipamento,
@@ -140,140 +223,166 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         timeline: eventos,
         abertoViaPortal: viaPortal,
       }
-      setChamados((prev) => [chamado, ...prev])
-      return chamado
+
+      // Otimista: aparece já na Central e na fila; o realtime troca o id.
+      setChamados((prev) => [local, ...prev])
+
+      const gravar = async () => {
+        const rec = await pb.collection('chamados').create({
+          numero,
+          cliente: local.cliente,
+          equipamento: local.equipamento ?? '',
+          tipo: local.tipo,
+          prioridade: local.prioridade,
+          status: local.status,
+          aberturaISO,
+          slaHoras: local.slaHoras,
+          prazoISO,
+          descricao: local.descricao ?? '',
+          tecnico: local.tecnico ?? '',
+          abertoViaPortal: viaPortal,
+          timeline: JSON.stringify(eventos),
+        })
+        const gravado = mapChamado(rec as unknown as Record<string, unknown>)
+        setChamados((prev) => prev.map((c) => (c.id === local.id ? gravado : c)))
+      }
+      gravar().catch((e) => {
+        console.error('Falha ao gravar chamado no banco:', e)
+        setChamados((prev) => prev.filter((c) => c.id !== local.id))
+        setErro('Não foi possível gravar o chamado no banco.')
+      })
+
+      return local
     },
-    [chamados, locacoes, agora, novoId],
+    [chamados, locacoes, clientes, tecnicos, agora, novoId],
   )
 
   const moverChamado = useCallback(
     (id: string, novoStatus: StatusChamado) => {
-      setChamados((prev) =>
-        prev.map((c) => {
-          if (c.id !== id || c.status === novoStatus) return c
-          const tipoEvento: EventoTimeline['tipo'] =
-            novoStatus === 'Resolvido'
-              ? 'resolucao'
-              : novoStatus === 'Fechado'
-                ? 'fechamento'
-                : novoStatus === 'Escalonado'
-                  ? 'escalonamento'
-                  : 'atualizacao'
-          const descricoes: Record<StatusChamado, string> = {
-            Aberto: 'Reaberto',
-            'Em Atendimento': 'Movido para Em Atendimento',
-            Escalonado: 'Escalonado para o nível 2',
-            Resolvido: 'Resolvido pelo técnico',
-            Fechado: 'Chamado fechado após validação',
-          }
-          return {
-            ...c,
-            status: novoStatus,
-            timeline: [
-              ...c.timeline,
-              {
-                id: novoId('ev'),
-                dataHora: formatarISO(agora),
-                autor: USUARIO_LOGADO.nome,
-                descricao: descricoes[novoStatus],
-                tipo: tipoEvento,
-              },
-            ],
-          }
-        }),
-      )
+      const alvo = chamados.find((c) => c.id === id)
+      if (!alvo || alvo.status === novoStatus) return
+      const tipoEvento: EventoTimeline['tipo'] =
+        novoStatus === 'Resolvido'
+          ? 'resolucao'
+          : novoStatus === 'Fechado'
+            ? 'fechamento'
+            : novoStatus === 'Escalonado'
+              ? 'escalonamento'
+              : 'atualizacao'
+      const descricoes: Record<StatusChamado, string> = {
+        Aberto: 'Reaberto',
+        'Em Atendimento': 'Movido para Em Atendimento',
+        Escalonado: 'Escalonado para o nível 2',
+        Resolvido: 'Resolvido pelo técnico',
+        Fechado: 'Chamado fechado após validação',
+      }
+      const evento: EventoTimeline = {
+        id: novoId('ev'),
+        dataHora: formatarISO(agora),
+        autor: USUARIO_LOGADO.nome,
+        descricao: descricoes[novoStatus],
+        tipo: tipoEvento,
+      }
+      const atualizado: Chamado = {
+        ...alvo,
+        status: novoStatus,
+        timeline: [...alvo.timeline, evento],
+      }
+      setChamados((prev) => prev.map((c) => (c.id === id ? atualizado : c)))
+      persistirChamado(atualizado, setChamados, setErro)
     },
-    [agora, novoId],
+    [chamados, agora, novoId],
   )
 
   const atribuirTecnico = useCallback(
     (id: string, tecnicoNome: string) => {
-      setChamados((prev) =>
-        prev.map((c) => {
-          if (c.id !== id || c.tecnico === tecnicoNome) return c
-          return {
-            ...c,
-            tecnico: tecnicoNome,
-            timeline: [
-              ...c.timeline,
-              {
-                id: novoId('ev'),
-                dataHora: formatarISO(agora),
-                autor: USUARIO_LOGADO.nome,
-                descricao: `Designado manualmente a ${tecnicoNome}.`,
-                tipo: 'designacao' as const,
-              },
-            ],
-          }
-        }),
-      )
+      const alvo = chamados.find((c) => c.id === id)
+      if (!alvo || alvo.tecnico === tecnicoNome) return
+      const evento: EventoTimeline = {
+        id: novoId('ev'),
+        dataHora: formatarISO(agora),
+        autor: USUARIO_LOGADO.nome,
+        descricao: `Designado manualmente a ${tecnicoNome}.`,
+        tipo: 'designacao',
+      }
+      const atualizado: Chamado = {
+        ...alvo,
+        tecnico: tecnicoNome,
+        timeline: [...alvo.timeline, evento],
+      }
+      setChamados((prev) => prev.map((c) => (c.id === id ? atualizado : c)))
+      persistirChamado(atualizado, setChamados, setErro)
     },
-    [agora, novoId],
+    [chamados, agora, novoId],
   )
 
   const escalonarChamado = useCallback(
     (id: string) => {
-      setChamados((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c
-          const nivelAtual = c.tipo === 'Suporte N1' ? 'N1' : 'N2'
-          const destino = c.tipo === 'Suporte N1' ? 'Suporte N2' : c.tipo
-          return {
-            ...c,
-            status: 'Escalonado' as const,
-            tipo: (destino as TipoChamado) ?? c.tipo,
-            timeline: [
-              ...c.timeline,
-              {
-                id: novoId('ev'),
-                dataHora: formatarISO(agora),
-                autor: USUARIO_LOGADO.nome,
-                descricao: `Escalonado do ${nivelAtual} para ${destino}.`,
-                tipo: 'escalonamento' as const,
-              },
-            ],
-          }
-        }),
-      )
+      const alvo = chamados.find((c) => c.id === id)
+      if (!alvo) return
+      const nivelAtual = alvo.tipo === 'Suporte N1' ? 'N1' : 'N2'
+      const destino = (alvo.tipo === 'Suporte N1' ? 'Suporte N2' : alvo.tipo) as TipoChamado
+      const evento: EventoTimeline = {
+        id: novoId('ev'),
+        dataHora: formatarISO(agora),
+        autor: USUARIO_LOGADO.nome,
+        descricao: `Escalonado do ${nivelAtual} para ${destino}.`,
+        tipo: 'escalonamento',
+      }
+      const atualizado: Chamado = {
+        ...alvo,
+        status: 'Escalonado',
+        tipo: destino,
+        timeline: [...alvo.timeline, evento],
+      }
+      setChamados((prev) => prev.map((c) => (c.id === id ? atualizado : c)))
+      persistirChamado(atualizado, setChamados, setErro)
     },
-    [agora, novoId],
+    [chamados, agora, novoId],
   )
 
-  /** Recalcula o status da locação pela data de fim vs. hoje (mock). */
-  const statusPorVencimento = (l: Locacao): Locacao['status'] => {
-    if (l.status === 'Encerrado') return 'Encerrado'
-    const dias = (parseDataBR(l.dataFim).getTime() - agora.getTime()) / 86_400_000
-    return dias <= 7 ? 'Vencendo em 7 dias' : 'Ativo'
-  }
+  /* -------------------------------- locações --------------------------------- */
 
   const cadastrarLocacao = useCallback(
     (dados: NovaLocacao): Locacao => {
-      const nova: Locacao = {
-        id: novoId('loc'),
+      const idLocal = `temp-${novoId('loc')}`
+      const local: Locacao = {
+        id: idLocal,
         ...dados,
-        status: 'Ativo',
+        status: statusPorVencimento({ ...dados, id: idLocal, status: 'Ativo' }),
       }
-      const final = { ...nova, status: statusPorVencimento(nova) }
-      setLocacoes((prev) => [final, ...prev])
-      return final
+      setLocacoes((prev) => [local, ...prev])
+
+      const gravar = async () => {
+        const rec = await pb.collection('locacoes').create(toRecord(dados))
+        const gravada = mapLocacao(rec as unknown as Record<string, unknown>)
+        setLocacoes((prev) => prev.map((l) => (l.id === local.id ? gravada : l)))
+      }
+      gravar().catch((e) => {
+        console.error('Falha ao gravar locação no banco:', e)
+        setLocacoes((prev) => prev.filter((l) => l.id !== local.id))
+        setErro('Não foi possível gravar a locação no banco.')
+      })
+      return local
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [novoId],
   )
 
-  const editarLocacao = useCallback(
-    (id: string, dados: Partial<NovaLocacao>) => {
-      setLocacoes((prev) =>
-        prev.map((l) => {
-          if (l.id !== id) return l
-          const atualizado = { ...l, ...dados }
-          return { ...atualizado, status: statusPorVencimento(atualizado) }
-        }),
-      )
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [novoId],
-  )
+  const editarLocacao = useCallback((id: string, dados: Partial<NovaLocacao>) => {
+    setLocacoes((prev) =>
+      prev.map((l) => {
+        if (l.id !== id) return l
+        const atualizado = { ...l, ...dados }
+        return { ...atualizado, status: statusPorVencimento(atualizado) }
+      }),
+    )
+    pb.collection('locacoes')
+      .update(id, toRecord(dados))
+      .catch((e) => {
+        console.error('Falha ao editar locação no banco:', e)
+        setErro('Não foi possível atualizar a locação no banco.')
+      })
+  }, [])
 
   const renovarLocacao = useCallback(
     (id: string, novaDataFim: string) => {
@@ -289,24 +398,38 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           return { ...renovada, status: statusPorVencimento(renovada) }
         }),
       )
+      pb.collection('locacoes')
+        .update(id, { dataInicio: formatarDataBR(agora), dataFim: novaDataFim, status: 'Ativo' })
+        .catch((e) => {
+          console.error('Falha ao renovar locação no banco:', e)
+          setErro('Não foi possível renovar a locação no banco.')
+        })
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [novoId],
+    [agora],
   )
 
   const encerrarLocacao = useCallback((id: string) => {
     setLocacoes((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status: 'Encerrado' as const } : l)),
     )
+    pb.collection('locacoes')
+      .update(id, { status: 'Encerrado' })
+      .catch((e) => {
+        console.error('Falha ao encerrar locação no banco:', e)
+        setErro('Não foi possível encerrar a locação no banco.')
+      })
   }, [])
 
   const value = useMemo<AppDataContexto>(
     () => ({
       agora,
+      carregando,
+      seloFonte: 'Dados do banco' as const,
+      erro,
       chamados,
       locacoes,
-      clientes: CLIENTES,
-      tecnicos: TECNICOS,
+      clientes,
+      tecnicos,
       abrirChamado,
       moverChamado,
       atribuirTecnico,
@@ -318,8 +441,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }),
     [
       agora,
+      carregando,
+      erro,
       chamados,
       locacoes,
+      clientes,
+      tecnicos,
       abrirChamado,
       moverChamado,
       atribuirTecnico,

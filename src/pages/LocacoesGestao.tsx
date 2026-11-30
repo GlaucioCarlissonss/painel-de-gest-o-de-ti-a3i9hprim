@@ -125,7 +125,7 @@ export default function LocacoesGestao() {
         </div>
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-1">
-            <Database className="w-3.5 h-3.5" /> Dados de demonstração
+            <Database className="w-3.5 h-3.5" /> Dados do banco
           </span>
           <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={abrirNova}>
             <Plus className="w-4 h-4 mr-1.5" /> Nova locação

@@ -175,7 +175,7 @@ export default function PainelTv() {
       <footer className="px-6 sm:px-10 pb-6 text-xs text-slate-500 flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-          Dados de demonstração · rotação automática a cada 15s
+          Dados do banco · rotação automática a cada 15s
         </span>
         <button
           type="button"

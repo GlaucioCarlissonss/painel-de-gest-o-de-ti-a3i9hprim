@@ -84,8 +84,8 @@ export default function PortalCliente() {
           </Select>
         </div>
         <p className="text-[11px] text-slate-400 max-w-xs">
-          Demonstração: troque o cliente para ver o portal sob a visão dele (equipamentos, chamados
-          e SLA próprios).
+          Troque o cliente para ver o portal sob a visão dele (equipamentos, chamados e SLA
+          próprios).
         </p>
       </section>
 
