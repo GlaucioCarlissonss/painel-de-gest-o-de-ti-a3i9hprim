@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useAppData } from '@/state/AppDataContext'
+import { useAuth } from '@/state/AuthContext'
 import { dataResolucao } from '@/lib/relatorios'
 import { BadgeStatusLocacao } from '@/components/badgesOperacao'
 import BotAberturaChamado from '@/components/portal/BotAberturaChamado'

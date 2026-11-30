@@ -12,9 +12,9 @@ import { PERFIS, HOME_POR_PERFIL } from '@/lib/papeis'
 
 // Usuários de demonstração criados pela migração 1750000002 (seed idempotente).
 const DEMO = [
-  { perfil: 'Admin / Gestor', email: 'admin@itloc.com.br', senha: 'admin123' },
-  { perfil: 'Técnico N1/N2', email: 'tecnico@itloc.com.br', senha: 'tecnico123' },
-  { perfil: 'Cliente externo', email: 'cliente@itloc.com.br', senha: 'cliente123' },
+  { perfil: 'Admin / Gestor', email: 'admin@itloc.com.br', senha: 'itloc123' },
+  { perfil: 'Técnico N1/N2', email: 'tecnico@itloc.com.br', senha: 'itloc123' },
+  { perfil: 'Cliente externo', email: 'cliente@itloc.com.br', senha: 'itloc123' },
 ]
 
 export default function Login() {

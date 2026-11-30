@@ -32,38 +32,37 @@ interface AuthContexto {
 
 const Ctx = createContext<AuthContexto | null>(null)
 
-/** Mapeia o usuário autenticado para o perfil do app, via vínculo no banco. */
+/** Mapeia o usuário autenticado para o perfil do app.
+ *  O perfil vem do campo `perfil` do próprio registro `users` (migração
+ *  1750000002) e o vínculo com técnicos/clientes é resolvido por nome. */
 async function resolverUsuario(): Promise<UsuarioLogado | null> {
   const rec = pb.authStore.record
   if (!rec?.id) return null
   const email = rec.email
   const nome = rec.name
+  // Sem perfil gravado, o acesso é o mais restritivo possível: trata como
+  // cliente (só vê o próprio portal). NUNCA cai para admin.
+  const perfil: Perfil = rec.perfil === 'admin' || rec.perfil === 'tecnico' ? rec.perfil : 'cliente'
+  let nomeVinculo = nome
   try {
-    const vinculos = await pb.collection('usuarios_papeis').getFullList({
-      filter: `email = "${email.replace(/"/g, '\\"')}"`,
-      requestKey: null,
-    })
-    const v = vinculos[0]
-    const perfil = (v?.perfil as Perfil | undefined) ?? 'admin'
-    let nomeVinculo = nome
     if (perfil === 'cliente') {
       const alvo = await pb.collection('clientes').getFullList({
         filter: `contato_email = "${email.replace(/"/g, '\\"')}"`,
         requestKey: null,
       })
-      nomeVinculo = alvo[0]?.nome ?? nome
-    } else if (perfil !== 'admin') {
+      nomeVinculo = alvo[0]?.nome ?? rec.vinculo ?? nome
+    } else {
       const alvo = await pb.collection('tecnicos').getFullList({
-        filter: `nome = "${(v?.nome_tecnico ?? nome).replace(/"/g, '\\"')}"`,
+        filter: `nome = "${String(rec.vinculo ?? nome).replace(/"/g, '\\"')}"`,
         requestKey: null,
       })
-      nomeVinculo = alvo[0]?.nome ?? v?.nome_tecnico ?? nome
+      nomeVinculo = alvo[0]?.nome ?? rec.vinculo ?? nome
     }
-    return { id: rec.id, nome, email, perfil, nomeVinculo }
   } catch {
-    // Vínculo indisponível: sessão válida cai como admin (perfil mais amplo).
-    return { id: rec.id, nome, email, perfil: 'admin', nomeVinculo: nome }
+    // Vínculo indisponível: mantém o perfil do registro e usa o nome do usuário.
+    nomeVinculo = rec.vinculo ?? nome
   }
+  return { id: rec.id, nome, email, perfil, nomeVinculo }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

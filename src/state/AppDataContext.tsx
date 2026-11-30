@@ -41,7 +41,7 @@ import {
 } from '@/services/pbData'
 import { useRealtime } from '@/hooks/use-realtime'
 import { persistirChamado, statusPorVencimento, toRecord } from '@/state/appDataHelpers'
-import { usePapelAtual, useAutorLogado } from '@/state/usePapelAtual'
+import { useAutorLogado } from '@/state/usePapelAtual'
 
 export interface NovaLocacao {
   cliente: string
