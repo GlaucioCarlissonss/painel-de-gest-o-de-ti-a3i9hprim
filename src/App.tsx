@@ -1,11 +1,14 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppDataProvider } from './state/AppDataContext'
+import { AuthProvider } from './state/AuthContext'
+import { ExigirLogin, ProtegerRota } from './components/RouteGuard'
 import Index from './pages/Index'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
+import Login from './pages/Login'
 import ChamadosCentral from './pages/ChamadosCentral'
 import PortalCliente from './pages/PortalCliente'
 import Relatorios from './pages/Relatorios'
@@ -21,27 +24,112 @@ import { TitulosPagar, TitulosReceber } from './pages/TitulosFinanceiro'
 const App = () => (
   <BrowserRouter>
     <TooltipProvider>
-      {/* Estado compartilhado da sessão (mocks em memória, sem persistência) */}
-      <AppDataProvider>
-        <Toaster />
-        <Sonner />
-        <Routes>
-          <Route element={<Layout />}>
-            <Route path="/" element={<Index />} />
-            <Route path="/locacoes" element={<LocacoesGestao />} />
-            <Route path="/chamados" element={<ChamadosCentral />} />
-            <Route path="/clientes" element={<PortalCliente />} />
-            <Route path="/relatorios" element={<Relatorios />} />
-            <Route path="/gestao" element={<GestaoResultados />} />
-            <Route path="/mapa" element={<MapaFiliais />} />
-            <Route path="/financeiro/pagar" element={<TitulosPagar />} />
-            <Route path="/financeiro/receber" element={<TitulosReceber />} />
-          </Route>
-          {/* Painel TV fora do layout: modo tela cheia para monitor/TV */}
-          <Route path="/tv" element={<PainelTv />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </AppDataProvider>
+      {/* Fase 3: sessão de login (AuthProvider) + estado operacional (AppDataProvider) */}
+      <AuthProvider>
+        <AppDataProvider>
+          <Toaster />
+          <Sonner />
+          <Routes>
+            <Route element={<Layout />}>
+              <Route
+                path="/"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/">
+                      <Index />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/locacoes"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/locacoes">
+                      <LocacoesGestao />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/chamados"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/chamados">
+                      <ChamadosCentral />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/clientes"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/clientes">
+                      <PortalCliente />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/relatorios"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/relatorios">
+                      <Relatorios />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/gestao"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/gestao">
+                      <GestaoResultados />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/mapa"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/mapa">
+                      <MapaFiliais />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/financeiro/pagar"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/financeiro">
+                      <TitulosPagar />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/financeiro/receber"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/financeiro">
+                      <TitulosReceber />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+            </Route>
+            {/* /tv: painel de TV/monitor, público (somente leitura, sala compartilhada) — decisão documentada */}
+            {/* /login: tela de acesso unificado */}
+            <Route path="/tv" element={<PainelTv />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AppDataProvider>
+      </AuthProvider>
     </TooltipProvider>
   </BrowserRouter>
 )

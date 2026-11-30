@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T14:15:03.433Z",
+  "generatedAt": "2026-11-30T16:36:37.089Z",
   "collections": [
     {
       "name": "users",
@@ -37,6 +37,25 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "perfil",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["admin", "tecnico", "cliente"]
+        },
+        {
+          "name": "cargo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vinculo",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

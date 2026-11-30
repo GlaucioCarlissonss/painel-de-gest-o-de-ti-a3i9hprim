@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ListOrdered, Gauge, UserRound } from 'lucide-react'
 import { useAppData } from '@/state/AppDataContext'
+import { useAuth } from '@/state/AuthContext'
 import {
   Select,
   SelectContent,
@@ -29,9 +30,14 @@ interface Props {
 
 export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }: Props) {
   const { tecnicos } = useAppData()
+  const { usuario } = useAuth()
   const [tecnico, setTecnico] = useState('')
   const nivelDe = (nome: string | undefined) => tecnicos.find((t) => t.nome === nome)?.nivel ?? '—'
-  const tecnicoSelecionado = tecnico || tecnicos[0]?.nome || ''
+  // Fase 3: para o técnico logado, "Minha Fila" é a fila DELE (sem trocar de
+  // atendente); gestor/admin continua podendo trocar.
+  const travadoEmMim = usuario?.perfil === 'tecnico'
+  const minhaFilaBase = travadoEmMim ? usuario!.nomeVinculo : ''
+  const tecnicoSelecionado = travadoEmMim ? minhaFilaBase : tecnico || tecnicos[0]?.nome || ''
   const fila = ordenarFila(chamados)
   const cargas = cargaPorTecnico(tecnicos, chamados)
   const minhaFila = fila.filter((f) => f.chamado.tecnico === tecnicoSelecionado)
@@ -146,8 +152,13 @@ export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }
           <header className="px-4 py-3 border-b border-blue-100">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-800">Minha Fila</h3>
-              <Select value={tecnicoSelecionado} onValueChange={setTecnico}>
-                <SelectTrigger className="h-7 w-[170px] text-xs bg-white">
+              <Select value={tecnicoSelecionado} onValueChange={setTecnico} disabled={travadoEmMim}>
+                <SelectTrigger
+                  className="h-7 w-[170px] text-xs bg-white"
+                  aria-label={
+                    travadoEmMim ? 'Sua fila (fixa no seu usuário)' : 'Escolher técnico da fila'
+                  }
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -163,7 +174,7 @@ export default function FilaInteligente({ chamados, onAbrirDetalhe, onAtribuir }
           <ul className="divide-y divide-blue-100/70">
             {minhaFila.length === 0 && (
               <li className="text-sm text-slate-400 text-center py-6">
-                Nada na fila de {tecnicoSelecionado.split(' ')[0]}
+                Nada na fila de {tecnicoSelecionado.split(' ')[0] || 'você'}
               </li>
             )}
             {minhaFila.map(({ chamado: c }) => (

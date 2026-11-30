@@ -1,7 +1,7 @@
 // Painel de detalhe do chamado: timeline de atualizações (autor, data/hora,
 // descrição), ações de fluxo e designação manual de técnico (gestor).
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Trash2, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -14,6 +14,7 @@ import {
 import { Chamado, COLUNAS_KANBAN, StatusChamado } from '@/data/mockData'
 import { ROTULO_SLA, slaStatusDe, textoRestanteSLA } from '@/lib/regras'
 import { useAppData } from '@/state/AppDataContext'
+import { useAuth } from '@/state/AuthContext'
 import {
   BadgePrioridade,
   BadgeStatusChamado,
@@ -57,9 +58,13 @@ interface Props {
 
 export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar }: Props) {
   const { tecnicos } = useAppData()
+  const { usuario } = useAuth()
   const [tecnicoSel, setTecnicoSel] = useState<string>(chamado.tecnico ?? '')
   const idx = COLUNAS_KANBAN.indexOf(chamado.status)
   const sla = slaStatusDe(chamado)
+  // Fase 3: designação manual é do gestor; técnico tem o botão "Assumir".
+  const eGestor = usuario?.perfil === 'admin'
+  const meuNome = usuario?.nomeVinculo ?? usuario?.nome ?? ''
 
   const mover = (destino: StatusChamado) => {
     onMover(chamado.id, destino)
@@ -147,30 +152,45 @@ export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar 
               </p>
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sel-tecnico">Designar técnico (gestor)</Label>
-            <Select
-              value={tecnicoSel}
-              onValueChange={(v) => {
-                setTecnicoSel(v)
-                onAtribuir(chamado.id, v)
-              }}
+          {/* Fase 3: designação manual é ação de gestor — técnico assume o
+              chamado designando a si mesmo. */}
+          {eGestor ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="sel-tecnico">Designar técnico (gestor)</Label>
+              <Select
+                value={tecnicoSel}
+                onValueChange={(v) => {
+                  setTecnicoSel(v)
+                  onAtribuir(chamado.id, v)
+                }}
+              >
+                <SelectTrigger id="sel-tecnico">
+                  <SelectValue placeholder="Escolher técnico" />
+                </SelectTrigger>
+                <SelectContent>
+                  {tecnicos.map((t) => (
+                    <SelectItem key={t.id} value={t.nome}>
+                      {t.nome} · {t.nivel} ({t.especialidades.join(', ')})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-slate-500">
+                Projetos de Infra, Dados e Automação exigem designação manual.
+              </p>
+            </div>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full"
+              disabled={chamado.tecnico === meuNome}
+              onClick={() => onAtribuir(chamado.id, meuNome)}
             >
-              <SelectTrigger id="sel-tecnico">
-                <SelectValue placeholder="Escolher técnico" />
-              </SelectTrigger>
-              <SelectContent>
-                {tecnicos.map((t) => (
-                  <SelectItem key={t.id} value={t.nome}>
-                    {t.nome} · {t.nivel} ({t.especialidades.join(', ')})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-slate-500">
-              Projetos de Infra, Dados e Automação exigem designação manual.
-            </p>
-          </div>
+              <UserCheck className="w-4 h-4 mr-1.5" aria-hidden />
+              {chamado.tecnico === meuNome ? 'Já está com você' : 'Assumir este chamado'}
+            </Button>
+          )}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">

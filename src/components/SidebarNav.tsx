@@ -15,6 +15,8 @@ import {
   ArrowUpCircle,
 } from 'lucide-react'
 import { useAppData } from '@/state/AppDataContext'
+import { useAuth } from '@/state/AuthContext'
+import { podeAcessar } from '@/lib/papeis'
 import { cn } from '@/lib/utils'
 
 interface NavItemConfig {
@@ -44,18 +46,24 @@ export default function SidebarNav({
   compact?: boolean
 }) {
   const { chamados, locacoes } = useAppData()
+  const { usuario } = useAuth()
   const py = compact ? 'py-4' : 'py-5'
   const contadores: Record<string, number> = {
     '/locacoes': locacoes.filter((l) => l.status !== 'Encerrado').length,
     '/chamados': chamados.filter((c) => c.status !== 'Fechado').length,
     '/clientes': chamados.filter((c) => c.abertoViaPortal && c.status !== 'Fechado').length,
   }
+  // Fase 3: o perfil só vê os itens que pode acessar (cliente → portal,
+  // técnico → chamados; admin vê tudo).
+  const itens = navItems.filter(
+    (item) => usuario && item.path !== '/tv' && podeAcessar(usuario.perfil, item.path),
+  )
   return (
     <nav className={`flex-1 px-3 ${py} space-y-1.5 overflow-y-auto`}>
       <div className="px-3 pb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
         Menu Principal
       </div>
-      {navItems.map((item) => (
+      {itens.map((item) => (
         <NavLink
           key={item.path}
           to={item.path}

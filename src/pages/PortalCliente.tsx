@@ -22,19 +22,34 @@ import { CHAMADOS_HISTORICOS } from '@/data/historicoChamados'
 
 export default function PortalCliente() {
   const { clientes, locacoes, chamados, abrirChamado } = useAppData()
-  const [clienteSel, setClienteSel] = useState('Clínica VitalCare')
+  const { usuario } = useAuth()
+  const clienteLogado = usuario?.perfil === 'cliente' ? usuario.nomeVinculo : null
+  const [clienteSel, setClienteSel] = useState(clienteLogado ?? 'Clínica VitalCare')
   const [botAberto, setBotAberto] = useState(false)
+  // Fase 3: cliente externo NÃO troca o seletor — o portal fica travado nos
+  // dados dele (nomeVinculo vem do vínculo contato_email no banco).
+  const clienteEfetivo = clienteLogado ?? clienteSel
+  const selecionavel = clienteLogado === null
+  if (
+    clienteLogado &&
+    clienteEfetivo &&
+    clienteSel !== clienteLogado &&
+    clientes.some((c) => c.nome === clienteLogado)
+  ) {
+    // Sincroniza quando o banco ainda não carregou no primeiro render.
+    setClienteSel(clienteLogado)
+  }
 
   const locacoesDoCliente = useMemo(
-    () => locacoes.filter((l) => l.cliente === clienteSel),
-    [locacoes, clienteSel],
+    () => locacoes.filter((l) => l.cliente === clienteEfetivo),
+    [locacoes, clienteEfetivo],
   )
   const chamadosDoCliente = useMemo(
     () =>
       [...chamados, ...CHAMADOS_HISTORICOS]
-        .filter((c) => c.cliente === clienteSel)
+        .filter((c) => c.cliente === clienteEfetivo)
         .sort((a, b) => new Date(b.aberturaISO).getTime() - new Date(a.aberturaISO).getTime()),
-    [chamados, clienteSel],
+    [chamados, clienteEfetivo],
   )
   const ativos = chamadosDoCliente.filter((c) => c.status !== 'Fechado' && c.status !== 'Resolvido')
   const resolvidos = chamadosDoCliente.filter(
@@ -69,7 +84,11 @@ export default function PortalCliente() {
         <UserCheck className="w-5 h-5 text-blue-600 shrink-0" aria-hidden />
         <div className="space-y-1.5 flex-1">
           <Label htmlFor="portal-cliente">Cliente conectado ao portal</Label>
-          <Select value={clienteSel} onValueChange={setClienteSel}>
+          <Select
+            value={clienteEfetivo}
+            onValueChange={setClienteSel}
+            disabled={selecionavel === false}
+          >
             <SelectTrigger id="portal-cliente" className="w-full sm:w-80">
               <SelectValue placeholder="Escolha o cliente" />
             </SelectTrigger>
@@ -83,10 +102,12 @@ export default function PortalCliente() {
             </SelectContent>
           </Select>
         </div>
-        <p className="text-[11px] text-slate-400 max-w-xs">
-          Troque o cliente para ver o portal sob a visão dele (equipamentos, chamados e SLA
-          próprios).
-        </p>
+        {selecionavel && (
+          <p className="text-[11px] text-slate-400 max-w-xs">
+            Troque o cliente para ver o portal sob a visão dele (equipamentos, chamados e SLA
+            próprios).
+          </p>
+        )}
       </section>
 
       {/* KPIs resumidos */}
@@ -166,13 +187,13 @@ export default function PortalCliente() {
       </section>
 
       {/* Chamados ativos + histórico de interações/resoluções */}
-      <ListaChamadosPortal cliente={clienteSel} chamados={chamadosDoCliente} />
+      <ListaChamadosPortal cliente={clienteEfetivo} chamados={chamadosDoCliente} />
 
       {/* Bot de abertura guiada (Fase 8): usa as regras de classificação da Fase 6 */}
       <BotAberturaChamado
         aberto={botAberto}
         onFechar={() => setBotAberto(false)}
-        clienteNome={clienteSel}
+        clienteNome={clienteEfetivo}
         locacoesDoCliente={locacoesDoCliente}
         onEnviar={(entrada) => abrirChamado(entrada, true)}
       />

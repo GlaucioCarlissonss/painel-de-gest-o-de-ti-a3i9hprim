@@ -1,0 +1,46 @@
+// Perfis de acesso do painel e o que cada um pode ver (Fase 3).
+// cliente → apenas o Portal do Cliente; tecnico → fila/kanban/detalhe de
+// chamados; admin → tudo. /tv é pública (monitor em sala comum, só leitura).
+export type Perfil = 'admin' | 'tecnico' | 'cliente'
+
+export interface RotuloPerfil {
+  valor: Perfil
+  rotulo: string
+  descricao: string
+}
+
+export const PERFIS: RotuloPerfil[] = [
+  { valor: 'admin', rotulo: 'Admin / Gestor', descricao: 'Acesso total ao painel' },
+  { valor: 'tecnico', rotulo: 'Técnico N1/N2', descricao: 'Fila de atendimento e chamados' },
+  { valor: 'cliente', rotulo: 'Cliente externo', descricao: 'Portal com seus dados' },
+]
+
+export const ROTULO_PERFIL: Record<Perfil, string> = {
+  admin: 'Admin / Gestor',
+  tecnico: 'Técnico',
+  cliente: 'Cliente externo',
+}
+
+/** Destino após o login, por perfil. */
+export const HOME_POR_PERFIL: Record<Perfil, string> = {
+  admin: '/',
+  tecnico: '/chamados',
+  cliente: '/clientes',
+}
+
+/** Rotas permitidas por perfil (além das comuns). null = acesso total. */
+export const ROTAS_POR_PERFIL: Record<Perfil, string[] | null> = {
+  admin: null,
+  tecnico: ['/chamados'],
+  cliente: ['/clientes'],
+}
+
+/** Caminhos que o painel TV e páginas públicas ocupam (sem login). */
+export const ROTAS_PUBLICAS = ['/tv', '/login']
+
+/** O perfil pode abrir esta rota? admin = null = tudo liberado. */
+export function podeAcessar(perfil: Perfil, caminho: string): boolean {
+  const permitidas = ROTAS_POR_PERFIL[perfil]
+  if (permitidas === null) return true
+  return permitidas.some((p) => caminho === p || caminho.startsWith(p + '/'))
+}

@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Menu, X, LogOut, Bell, Search, Monitor } from 'lucide-react'
-import { USUARIO_LOGADO } from '@/data/mockData'
+import { useAuth } from '@/state/AuthContext'
+import { ROTULO_PERFIL } from '@/lib/papeis'
+import { iniciaisDe } from '@/components/badgesOperacao'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import SidebarNav from '@/components/SidebarNav'
 
@@ -9,6 +11,13 @@ export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const location = useLocation()
+  const navigate = useNavigate()
+  const { usuario, sair } = useAuth()
+
+  const logout = () => {
+    sair()
+    navigate('/login', { replace: true })
+  }
 
   const isCurrentActive = (path: string) => {
     if (path === '/') return location.pathname === '/'
@@ -30,10 +39,10 @@ export default function Layout() {
           </div>
           <div className="flex flex-col min-w-0">
             <span className="text-base font-semibold tracking-tight text-white leading-tight truncate">
-              {USUARIO_LOGADO.empresa}
+              ITLoc Gestão
             </span>
             <span className="text-xs text-slate-400 font-normal leading-tight truncate">
-              {USUARIO_LOGADO.subtitulo}
+              Locações &amp; Service Desk
             </span>
           </div>
         </div>
@@ -46,13 +55,13 @@ export default function Layout() {
           <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-800/40 border border-slate-800">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center justify-center w-9 h-9 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold text-xs shrink-0">
-                {USUARIO_LOGADO.iniciais}
+                {iniciaisDe(usuario?.nome ?? '—')}
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-xs font-semibold text-white truncate">
-                  {USUARIO_LOGADO.nome}
+                <span className="text-xs font-semibold text-white truncate">{usuario?.nome}</span>
+                <span className="text-[11px] text-slate-400 truncate">
+                  {usuario ? ROTULO_PERFIL[usuario.perfil] : ''}
                 </span>
-                <span className="text-[11px] text-slate-400 truncate">{USUARIO_LOGADO.cargo}</span>
               </div>
             </div>
             <Tooltip>
@@ -61,13 +70,13 @@ export default function Layout() {
                   type="button"
                   aria-label="Sair da sessão"
                   className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                  onClick={() => alert('Sessão de demonstração ativa.')}
+                  onClick={logout}
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top">
-                <p>Sair (Demo)</p>
+                <p>Sair</p>
               </TooltipContent>
             </Tooltip>
           </div>
@@ -89,9 +98,7 @@ export default function Layout() {
             <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-600 text-white shrink-0">
               <Monitor className="w-4 h-4" />
             </div>
-            <span className="font-semibold text-sm tracking-tight text-white">
-              {USUARIO_LOGADO.empresa}
-            </span>
+            <span className="font-semibold text-sm tracking-tight text-white">ITLoc Gestão</span>
           </div>
         </div>
 
@@ -100,7 +107,7 @@ export default function Layout() {
             Banco
           </span>
           <div className="w-8 h-8 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center justify-center text-xs font-semibold">
-            {USUARIO_LOGADO.iniciais}
+            {iniciaisDe(usuario?.nome ?? '—')}
           </div>
         </div>
       </header>
@@ -125,10 +132,8 @@ export default function Layout() {
               <Monitor className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white leading-tight">
-                {USUARIO_LOGADO.empresa}
-              </div>
-              <div className="text-[11px] text-slate-400">{USUARIO_LOGADO.subtitulo}</div>
+              <div className="text-sm font-semibold text-white leading-tight">ITLoc Gestão</div>
+              <div className="text-[11px] text-slate-400">Locações &amp; Service Desk</div>
             </div>
           </div>
           <button
@@ -147,17 +152,19 @@ export default function Layout() {
           <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-800/40 border border-slate-800">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center justify-center text-xs font-semibold">
-                {USUARIO_LOGADO.iniciais}
+                {iniciaisDe(usuario?.nome ?? '—')}
               </div>
               <div>
-                <div className="text-xs font-semibold text-white">{USUARIO_LOGADO.nome}</div>
-                <div className="text-[10px] text-slate-400">{USUARIO_LOGADO.cargo}</div>
+                <div className="text-xs font-semibold text-white">{usuario?.nome}</div>
+                <div className="text-[10px] text-slate-400">
+                  {usuario ? ROTULO_PERFIL[usuario.perfil] : ''}
+                </div>
               </div>
             </div>
             <button
               type="button"
               className="p-1 text-slate-400 hover:text-white"
-              onClick={() => alert('Sessão de demonstração ativa.')}
+              onClick={logout}
               aria-label="Sair"
             >
               <LogOut className="w-4 h-4" />

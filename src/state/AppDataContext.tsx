@@ -22,7 +22,6 @@ import {
   StatusChamado,
   Tecnico,
   TipoChamado,
-  USUARIO_LOGADO,
   Cliente,
 } from '@/data/mockData'
 import {
@@ -42,6 +41,7 @@ import {
 } from '@/services/pbData'
 import { useRealtime } from '@/hooks/use-realtime'
 import { persistirChamado, statusPorVencimento, toRecord } from '@/state/appDataHelpers'
+import { usePapelAtual, useAutorLogado } from '@/state/usePapelAtual'
 
 export interface NovaLocacao {
   cliente: string
@@ -81,6 +81,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const agora = HOJE_MOCK
+  const autorLogado = useAutorLogado()
 
   const proximoId = useRef(100)
 
@@ -166,7 +167,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         {
           id: novoId('ev'),
           dataHora: aberturaISO,
-          autor: viaPortal ? entrada.clienteNome : USUARIO_LOGADO.nome,
+          autor: viaPortal ? entrada.clienteNome : autorLogado,
           descricao: viaPortal
             ? `Chamado aberto via Portal do Cliente (${entrada.tipo})`
             : `Chamado aberto pelo gestor (${entrada.tipo})`,
@@ -279,7 +280,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const evento: EventoTimeline = {
         id: novoId('ev'),
         dataHora: formatarISO(agora),
-        autor: USUARIO_LOGADO.nome,
+        autor: autorLogado,
         descricao: descricoes[novoStatus],
         tipo: tipoEvento,
       }
@@ -301,7 +302,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const evento: EventoTimeline = {
         id: novoId('ev'),
         dataHora: formatarISO(agora),
-        autor: USUARIO_LOGADO.nome,
+        autor: autorLogado,
         descricao: `Designado manualmente a ${tecnicoNome}.`,
         tipo: 'designacao',
       }
@@ -325,7 +326,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const evento: EventoTimeline = {
         id: novoId('ev'),
         dataHora: formatarISO(agora),
-        autor: USUARIO_LOGADO.nome,
+        autor: autorLogado,
         descricao: `Escalonado do ${nivelAtual} para ${destino}.`,
         tipo: 'escalonamento',
       }
