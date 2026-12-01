@@ -4,7 +4,7 @@
 // e-mail no app: as credenciais são exibidas num bloco copiável para envio
 // manual. Regras de banco: list/update da coleção users só para admin
 // (migração 1750000003) — a segurança não depende só da UI.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { KeyRound, PowerOff, RefreshCw, Search, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -40,7 +40,6 @@ export default function Usuarios() {
   const [credenciais, setCredenciais] = useState<{ email: string; senha: string } | null>(null)
   const [ocultaCredenciais, setOcultaCredenciais] = useState(false)
   const [acaoErro, setAcaoErro] = useState('')
-  const recarregarRef = useRef<() => void>(() => {})
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -53,7 +52,6 @@ export default function Usuarios() {
       setCarregando(false)
     }
   }, [])
-  recarregarRef.current = carregar
   useEffect(() => {
     void carregar()
   }, [carregar])
@@ -260,7 +258,6 @@ export default function Usuarios() {
         <RefreshCw className="w-3 h-3" aria-hidden /> Alterações valem na próxima autenticação do
         usuário (o token de quem já está logado continua válido até expirar).
       </p>
-      {ocultaCredenciais && <span className="hidden">{recarregarRef.current === carregar}</span>}
     </div>
   )
 }

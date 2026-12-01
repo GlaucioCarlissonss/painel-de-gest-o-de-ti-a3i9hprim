@@ -17,6 +17,7 @@ import GestaoResultados from './pages/GestaoResultados'
 import MapaFiliais from './pages/MapaFiliais'
 import PainelTv from './pages/PainelTv'
 import { TitulosPagar, TitulosReceber } from './pages/TitulosFinanceiro'
+import Usuarios from './pages/Usuarios'
 
 // ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
 // AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
@@ -107,6 +108,16 @@ const App = () => (
                   <ExigirLogin>
                     <ProtegerRota caminho="/financeiro">
                       <TitulosPagar />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/usuarios"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/usuarios">
+                      <Usuarios />
                     </ProtegerRota>
                   </ExigirLogin>
                 }

@@ -4,7 +4,7 @@
 // Ao criar, mostra o bloco "Credenciais para envio" com e-mail, senha e botão
 // copiar — a entrega ao usuário é manual (não há e-mail no app).
 import { useEffect, useMemo, useState } from 'react'
-import { KeyRound, KeyRoundOff, Send, UserPlus } from 'lucide-react'
+import { Eye, EyeOff, Send, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -79,7 +79,6 @@ export function FormNovoUsuario({ clientes, onCriado }: Props) {
       setCredenciais({ email: dados.email, senha })
       onCriado()
       limpar()
-      setAberto(false)
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro inesperado.')
     } finally {
@@ -123,6 +122,7 @@ export function FormNovoUsuario({ clientes, onCriado }: Props) {
               limpar()
               setAberto(false)
             }}
+            disabled={salvando}
           >
             Cancelar
           </Button>
@@ -158,8 +158,8 @@ export function FormNovoUsuario({ clientes, onCriado }: Props) {
               </SelectTrigger>
               <SelectContent>
                 {PERFIS.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {ROTULO_PERFIL[p]}
+                  <SelectItem key={p.valor} value={p.valor}>
+                    {p.rotulo}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -174,7 +174,7 @@ export function FormNovoUsuario({ clientes, onCriado }: Props) {
                 </SelectTrigger>
                 <SelectContent>
                   {clientes.map((c) => (
-                    <SelectItem key={c.id} value={c.nome}>
+                    <SelectItem key={c.nome} value={c.nome}>
                       {c.nome}
                     </SelectItem>
                   ))}
@@ -213,7 +213,7 @@ export function FormNovoUsuario({ clientes, onCriado }: Props) {
                 aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
                 className="shrink-0"
               >
-                {mostrarSenha ? <KeyRoundOff aria-hidden /> : <KeyRound aria-hidden />}
+                {mostrarSenha ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
                 {mostrarSenha ? 'Ocultar' : 'Mostrar'}
               </Button>
             </div>
@@ -255,7 +255,10 @@ export function FormNovoUsuario({ clientes, onCriado }: Props) {
         <BlocoCredenciais
           email={credenciais.email}
           senha={credenciais.senha}
-          onFechar={() => setCredenciais(null)}
+          onFechar={() => {
+            setCredenciais(null)
+            setAberto(false)
+          }}
         />
       )}
       {/* emailLogado não é usado no formulário — a trava "não rebaixar a si

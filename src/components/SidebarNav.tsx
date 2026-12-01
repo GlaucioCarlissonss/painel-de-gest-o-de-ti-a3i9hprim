@@ -11,6 +11,7 @@ import {
   Gauge,
   MapPin,
   Tv,
+  UserCog,
   ArrowDownCircle,
   ArrowUpCircle,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ const navItems: NavItemConfig[] = [
   { path: '/locacoes', label: 'Locações', icon: Box },
   { path: '/chamados', label: 'Chamados', icon: Ticket },
   { path: '/clientes', label: 'Clientes', icon: Users },
+  { path: '/usuarios', label: 'Usuários', icon: UserCog },
   { path: '/relatorios', label: 'Relatórios', icon: BarChart3 },
   { path: '/gestao', label: 'Visão de Resultado', icon: Gauge },
   { path: '/mapa', label: 'Mapa das Filiais', icon: MapPin },

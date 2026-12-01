@@ -38,6 +38,13 @@ export const ROTAS_POR_PERFIL: Record<Perfil, string[] | null> = {
 /** Caminhos que o painel TV e páginas públicas ocupam (sem login). */
 export const ROTAS_PUBLICAS = ['/tv', '/login']
 
+/** Cores dos badges de perfil (tela /usuarios), na paleta do app. */
+export const CORES_PERFIL: Record<Perfil, string> = {
+  admin: 'bg-violet-50 text-violet-700 border-violet-200',
+  tecnico: 'bg-blue-50 text-blue-700 border-blue-200',
+  cliente: 'bg-amber-50 text-amber-700 border-amber-200',
+}
+
 /** O perfil pode abrir esta rota? admin = null = tudo liberado. */
 export function podeAcessar(perfil: Perfil, caminho: string): boolean {
   const permitidas = ROTAS_POR_PERFIL[perfil]
