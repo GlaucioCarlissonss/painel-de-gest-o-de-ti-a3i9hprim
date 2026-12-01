@@ -4,12 +4,12 @@
 import {
   Chamado,
   Cliente,
-  HOJE_MOCK,
   PrioridadeChamado,
   StatusSLA,
   Tecnico,
   TipoChamado,
 } from '@/data/mockData'
+import { hoje } from '@/lib/hoje'
 
 /* ---------------- Matriz de SLA (Fase 6) ----------------
    Suporte N1 → 4h alta, 8h média, 24h baixa
@@ -50,7 +50,7 @@ export const PRAZOS_PROJETO_HORAS = [24, 48, 72, 120, 168, 240] as const
 /* ---------------- Estado de SLA de um chamado ---------------- */
 export function slaStatusDe(
   chamado: Pick<Chamado, 'prazoISO' | 'status' | 'slaHoras'>,
-  agora: Date = HOJE_MOCK,
+  agora: Date = hoje(),
 ): StatusSLA {
   if (chamado.status === 'Resolvido' || chamado.status === 'Fechado') return 'dentro'
   const restante = new Date(chamado.prazoISO).getTime() - agora.getTime()
@@ -63,7 +63,7 @@ export function slaStatusDe(
 
 export function textoRestanteSLA(
   chamado: Pick<Chamado, 'prazoISO' | 'status'>,
-  agora: Date = HOJE_MOCK,
+  agora: Date = hoje(),
 ): string {
   if (chamado.status === 'Resolvido' || chamado.status === 'Fechado') return 'Resolvido no prazo'
   const restante = new Date(chamado.prazoISO).getTime() - agora.getTime()
@@ -78,7 +78,7 @@ export function textoRestanteSLA(
 }
 
 /** Tempo de espera ("há 2h", "há 3 dias") a partir da abertura. */
-export function tempoEspera(aberturaISO: string, agora: Date = HOJE_MOCK): string {
+export function tempoEspera(aberturaISO: string, agora: Date = hoje()): string {
   const min = Math.max(0, Math.floor((agora.getTime() - new Date(aberturaISO).getTime()) / 60_000))
   if (min < 60) return `há ${min}min`
   const h = Math.floor(min / 60)
@@ -113,7 +113,7 @@ export function classificarChamado(
     agora?: Date
   },
 ): ResultadoClassificacao {
-  const agora = contexto.agora ?? HOJE_MOCK
+  const agora = contexto.agora ?? hoje()
   const motivos: string[] = []
   const cliente = contexto.clientes.find((c) => c.nome === entrada.clienteNome)
   const projeto = isTipoProjeto(entrada.tipo)
@@ -187,7 +187,7 @@ const PESO_PRIORIDADE: Record<PrioridadeChamado, number> = { Alta: 3, Média: 2,
  */
 export function ordenarFila(
   chamados: Chamado[],
-  agora: Date = HOJE_MOCK,
+  agora: Date = hoje(),
 ): { chamado: Chamado; esperaMs: number }[] {
   return chamados
     .filter(
@@ -241,7 +241,7 @@ export interface CargaTecnico {
 export function cargaPorTecnico(
   tecnicos: Tecnico[],
   chamados: Chamado[],
-  agora: Date = HOJE_MOCK,
+  agora: Date = hoje(),
 ): CargaTecnico[] {
   const ativos = chamados.filter((c) => c.status !== 'Resolvido' && c.status !== 'Fechado')
   return tecnicos.map((t) => {
@@ -282,7 +282,7 @@ export interface AlertaLocacao {
 /** Locações ativas vencendo em até 7 dias (ou já vencidas) — alerta do dashboard. */
 export function alertasLocacao<
   T extends { id: string; cliente: string; dataFim: string; status: string },
->(locacoes: T[], agora: Date = HOJE_MOCK): { diasRestantes: number; total: number; locacoes: T[] } {
+>(locacoes: T[], agora: Date = hoje()): { diasRestantes: number; total: number; locacoes: T[] } {
   const alvo: T[] = []
   let maisCritico = Infinity
   for (const l of locacoes) {

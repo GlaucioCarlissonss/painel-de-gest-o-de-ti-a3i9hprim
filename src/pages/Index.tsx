@@ -19,7 +19,8 @@ import {
   CalendarClock,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { KpiCardData, Chamado, Locacao, fmtBRL, HOJE_MOCK } from '@/data/mockData'
+import { KpiCardData, Chamado, Locacao, fmtBRL } from '@/data/mockData'
+import { hoje } from '@/lib/hoje'
 import { useAppData } from '@/state/AppDataContext'
 import {
   ordenarFila,
@@ -106,7 +107,7 @@ export default function Index() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-400 font-medium">
-            Sessão de {HOJE_MOCK.toLocaleDateString('pt-BR')} · Dados do banco
+            Sessão de {hoje().toLocaleDateString('pt-BR')} · Dados do banco
           </span>
         </div>
       </div>
@@ -274,7 +275,7 @@ export default function Index() {
 /* ===================== Sub-componentes ===================== */
 
 function LocacaoRow({ loc }: { loc: Locacao }) {
-  const dias = Math.round((parseDataBR(loc.dataFim).getTime() - HOJE_MOCK.getTime()) / MS_DIA)
+  const dias = Math.round((parseDataBR(loc.dataFim).getTime() - hoje().getTime()) / MS_DIA)
   return (
     <tr className="hover:bg-slate-50/80 transition-colors group">
       <td className="py-3.5 px-4 sm:px-5">

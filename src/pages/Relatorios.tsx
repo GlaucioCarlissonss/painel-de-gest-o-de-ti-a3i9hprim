@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/table'
 import { useAppData } from '@/state/AppDataContext'
 import { CHAMADOS_HISTORICOS } from '@/data/historicoChamados'
-import { HOJE_MOCK, TipoChamado, fmtBRL } from '@/data/mockData'
+import { TipoChamado, fmtBRL } from '@/data/mockData'
+import { hoje } from '@/lib/hoje'
 import {
   LinhaFinanceira,
   LinhaMTTR,
@@ -84,7 +85,7 @@ export default function Relatorios() {
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             MTTR, satisfação de SLA, ocupação de equipamentos e financeiro de locações · base de{' '}
-            {HOJE_MOCK.toLocaleDateString('pt-BR')}
+            {hoje().toLocaleDateString('pt-BR')}
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-1">

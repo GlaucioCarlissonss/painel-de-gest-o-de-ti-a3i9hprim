@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { Cliente, TipoChamado, Locacao, Chamado, HOJE_MOCK } from '@/data/mockData'
+import { Cliente, TipoChamado, Locacao, Chamado } from '@/data/mockData'
+import { hoje } from '@/lib/hoje'
 import {
   EntradaChamado,
   MATRIZ_SLA,
@@ -87,7 +88,7 @@ export default function FormNovoChamado({
               clientes,
               locacoes,
               chamadosExistentes: chamados,
-              agora: HOJE_MOCK,
+              agora: hoje(),
             },
           )
         : null,

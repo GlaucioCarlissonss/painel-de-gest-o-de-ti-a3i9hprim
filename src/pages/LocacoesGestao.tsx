@@ -29,14 +29,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useAppData } from '@/state/AppDataContext'
-import { Locacao, fmtBRL, HOJE_MOCK } from '@/data/mockData'
+import { Locacao, fmtBRL } from '@/data/mockData'
+import { hoje } from '@/lib/hoje'
 import { alertasLocacao, parseDataBR } from '@/lib/regras'
 import { BadgeStatusLocacao } from '@/components/badgesOperacao'
 import FormLocacao, { LocacaoEdicao } from './locacoes/FormLocacao'
 
 const MS_DIA = 86_400_000
 
-const hojeMock = HOJE_MOCK
+const hojeMock = hoje()
 const diasPara = (dataFim: string) =>
   Math.round((parseDataBR(dataFim).getTime() - hojeMock.getTime()) / MS_DIA)
 

@@ -21,7 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Locacao, TipoChamado, HOJE_MOCK, fmtBRL } from '@/data/mockData'
+import { Locacao, TipoChamado, fmtBRL } from '@/data/mockData'
+import { hoje } from '@/lib/hoje'
 import {
   EntradaChamado,
   PRAZOS_PROJETO_HORAS,
@@ -96,7 +97,7 @@ export default function BotAberturaChamado({
       clientes,
       locacoes: locacoesDoCliente,
       chamadosExistentes: chamados,
-      agora: HOJE_MOCK,
+      agora: hoje(),
     })
     setResultado(res)
     setPasso(2)

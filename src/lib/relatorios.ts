@@ -2,22 +2,21 @@
 // MTTR por tipo/técnico, % de chamados resolvidos dentro do prazo,
 // ocupação/churn de equipamentos e financeiro de locações por período/cliente.
 // Fonte: chamados ativos (AppDataContext) + histórico encerrado (mock).
-import { Chamado, Locacao, HOJE_MOCK, fmtBRL } from '@/data/mockData'
+import { Chamado, Locacao, fmtBRL } from '@/data/mockData'
 import { parseDataBR } from '@/lib/regras'
-
-const MS_DIA = 86_400_000
+import { hoje, MS_DIA } from '@/lib/hoje'
 
 /* ---------- Helpers de datas ---------- */
 export type Periodo = '30d' | '90d' | 'tudo'
 
-const INICIO_CURSO: Record<Periodo, Date> = {
-  '30d': new Date(HOJE_MOCK.getTime() - 30 * MS_DIA),
-  '90d': new Date(HOJE_MOCK.getTime() - 90 * MS_DIA),
-  tudo: new Date('2020-01-01T00:00:00'),
+// Início do período relativo ao DIA REAL de hoje (antes era a data fixa do mock).
+const inicioCurso = (periodo: Periodo): Date => {
+  if (periodo === 'tudo') return new Date('2020-01-01T00:00:00')
+  return new Date(hoje().getTime() - (periodo === '30d' ? 30 : 90) * MS_DIA)
 }
 
 export const dentroDoPeriodo = (iso: string, periodo: Periodo) =>
-  new Date(iso) >= INICIO_CURSO[periodo]
+  new Date(iso) >= inicioCurso(periodo)
 
 /** Data de resolução de um chamado: último evento 'resolucao' (ou fechamento). */
 export const dataResolucao = (c: Chamado): Date => {
@@ -163,8 +162,8 @@ export interface LinhaFinanceira {
 }
 
 export function financeiroLocacoes(locacoes: Locacao[], periodo: Periodo): LinhaFinanceira[] {
-  const fim = HOJE_MOCK
-  const inicio = INICIO_CURSO[periodo]
+  const fim = hoje()
+  const inicio = inicioCurso(periodo)
   return [...new Set(locacoes.map((l) => l.cliente))]
     .map((cliente) => {
       const doCliente = locacoes.filter((l) => l.cliente === cliente)
