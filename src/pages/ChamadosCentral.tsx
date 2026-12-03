@@ -110,8 +110,8 @@ export default function ChamadosCentral() {
             clientes={clientes}
             locacoes={locacoes}
             chamados={chamados}
-            onEnviar={(entrada) => {
-              abrirChamado(entrada)
+            onEnviar={(entrada, anexos) => {
+              abrirChamado(entrada, false, anexos)
               setFormAberto(false)
             }}
             onCancelar={() => setFormAberto(false)}

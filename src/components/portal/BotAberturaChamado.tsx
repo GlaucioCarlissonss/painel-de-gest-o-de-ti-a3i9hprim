@@ -3,7 +3,7 @@
 // "Classificação automática aplicada" — reaproveitando as regras da Fase 6
 // (src/lib/regras.ts). Sem persistência real: cria o chamado na sessão.
 import { useMemo, useState } from 'react'
-import { Bot, CheckCircle2, ChevronLeft, Send, Wand2 } from 'lucide-react'
+import { Bot, CheckCircle2, ChevronLeft, Paperclip, Send, Wand2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -30,6 +30,8 @@ import {
   isTipoProjeto,
 } from '@/lib/regras'
 import { useAppData } from '@/state/AppDataContext'
+import { ANEXOS_ACEITOS, motivoRejeicao } from '@/services/anexos'
+import { toast } from 'sonner'
 
 const TIPOS_PORTAL: { valor: TipoChamado; rotulo: string }[] = [
   { valor: 'Suporte N1', rotulo: 'Problema do dia a dia (suporte)' },
@@ -47,7 +49,7 @@ interface Props {
   onFechar: () => void
   clienteNome: string
   locacoesDoCliente: Locacao[]
-  onEnviar: (entrada: EntradaChamado) => void
+  onEnviar: (entrada: EntradaChamado, anexos: File[]) => void
 }
 
 export default function BotAberturaChamado({
@@ -63,6 +65,7 @@ export default function BotAberturaChamado({
   const [tipo, setTipo] = useState<TipoChamado>('Suporte N1')
   const [descricao, setDescricao] = useState('')
   const [prazoHoras, setPrazoHoras] = useState<number | undefined>(undefined)
+  const [anexos, setAnexos] = useState<File[]>([])
   const [resultado, setResultado] = useState<ReturnType<typeof classificarChamado> | null>(null)
   const tipoProjeto = isTipoProjeto(tipo)
 
@@ -77,6 +80,7 @@ export default function BotAberturaChamado({
     setTipo('Suporte N1')
     setDescricao('')
     setPrazoHoras(undefined)
+    setAnexos([])
     setResultado(null)
   }
 
@@ -104,13 +108,16 @@ export default function BotAberturaChamado({
   }
 
   const enviar = () => {
-    onEnviar({
-      clienteNome,
-      tipo,
-      descricao,
-      equipamento: equipamento || undefined,
-      prazoHoras: tipoProjeto ? prazoHoras : undefined,
-    })
+    onEnviar(
+      {
+        clienteNome,
+        tipo,
+        descricao,
+        equipamento: equipamento || undefined,
+        prazoHoras: tipoProjeto ? prazoHoras : undefined,
+      },
+      anexos,
+    )
     fechar()
   }
 

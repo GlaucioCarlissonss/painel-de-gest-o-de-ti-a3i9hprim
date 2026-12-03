@@ -1,7 +1,8 @@
 // Gestão de Locações (Onda 2): lista completa, cadastro, edição, renovação e
-// histórico de locações encerradas por cliente. Sem persistência real.
+// histórico de locações encerradas por cliente — persistência no banco via
+// AppDataContext, contratos prontos e anexos reais (fotos/PDF) no PocketBase.
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, CalendarClock, ArchiveRestore, Database, Search } from 'lucide-react'
+import { Plus, Pencil, CalendarClock, ArchiveRestore, Paperclip, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -30,16 +31,17 @@ import {
 } from '@/components/ui/select'
 import { useAppData } from '@/state/AppDataContext'
 import { Locacao, fmtBRL } from '@/data/mockData'
-import { hoje } from '@/lib/hoje'
 import { alertasLocacao, parseDataBR } from '@/lib/regras'
 import { BadgeStatusLocacao } from '@/components/badgesOperacao'
+import { nomesDeAnexos, urlDeAnexo } from '@/services/anexos'
 import FormLocacao, { LocacaoEdicao } from './locacoes/FormLocacao'
 
-const MS_DIA = 86_400_000
-
-const hojeMock = hoje()
-const diasPara = (dataFim: string) =>
-  Math.round((parseDataBR(dataFim).getTime() - hojeMock.getTime()) / MS_DIA)
+const diasPara = (dataFim: string) => {
+  const msDia = 86_400_000
+  const hojeDate = new Date()
+  hojeDate.setHours(0, 0, 0, 0)
+  return Math.round((parseDataBR(dataFim).getTime() - hojeDate.getTime()) / msDia)
+}
 
 const descVencimento = (l: Locacao) => {
   if (l.status === 'Encerrado') return '—'
@@ -53,8 +55,15 @@ const descVencimento = (l: Locacao) => {
 type AbaLista = 'ativas' | 'historico'
 
 export default function LocacoesGestao() {
-  const { locacoes, clientes, cadastrarLocacao, editarLocacao, renovarLocacao, encerrarLocacao } =
-    useAppData()
+  const {
+    locacoes,
+    clientes,
+    contratosModelo,
+    cadastrarLocacao,
+    editarLocacao,
+    renovarLocacao,
+    encerrarLocacao,
+  } = useAppData()
   const [aba, setAba] = useState<AbaLista>('ativas')
   const [busca, setBusca] = useState('')
   const [formAberto, setFormAberto] = useState(false)
@@ -101,9 +110,9 @@ export default function LocacoesGestao() {
     setFormAberto(true)
   }
 
-  const salvar = (dados: Parameters<typeof cadastrarLocacao>[0]) => {
+  const salvar = (dados: Parameters<typeof cadastrarLocacao>[0], anexos: File[]) => {
     if (editando) editarLocacao(editando.id, dados)
-    else cadastrarLocacao(dados)
+    else cadastrarLocacao(dados, anexos)
   }
 
   const confirmarRenovacao = () => {
@@ -125,9 +134,6 @@ export default function LocacoesGestao() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-1">
-            <Database className="w-3.5 h-3.5" /> Dados do banco
-          </span>
           <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={abrirNova}>
             <Plus className="w-4 h-4 mr-1.5" /> Nova locação
           </Button>
@@ -197,6 +203,7 @@ export default function LocacoesGestao() {
               <TableHead>Equipamento</TableHead>
               <TableHead>Período</TableHead>
               <TableHead className="text-right">Valor mensal</TableHead>
+              <TableHead>Anexos</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Ações</TableHead>
             </TableRow>
@@ -204,7 +211,7 @@ export default function LocacoesGestao() {
           <TableBody>
             {lista.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-sm text-slate-400 py-10">
+                <TableCell colSpan={7} className="text-center text-sm text-slate-400 py-10">
                   {aba === 'ativas'
                     ? 'Nenhuma locação ativa encontrada.'
                     : 'Nenhuma locação encerrada para este filtro.'}
@@ -242,6 +249,24 @@ export default function LocacoesGestao() {
                   </TableCell>
                   <TableCell className="text-right font-semibold text-slate-800">
                     {fmtBRL(l.valorMensal)}
+                  </TableCell>
+                  <TableCell>
+                    {nomesDeAnexos((l as unknown as Record<string, unknown>).anexos).length > 0 && (
+                      <a
+                        href={urlDeAnexo(
+                          'locacoes',
+                          l.id,
+                          nomesDeAnexos((l as unknown as Record<string, unknown>).anexos)[0],
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline"
+                        title="Ver anexos da locação"
+                      >
+                        <Paperclip className="w-3.5 h-3.5" />
+                        {nomesDeAnexos((l as unknown as Record<string, unknown>).anexos).length}
+                      </a>
+                    )}
                   </TableCell>
                   <TableCell>
                     <BadgeStatusLocacao status={l.status} />
@@ -337,6 +362,7 @@ export default function LocacoesGestao() {
       <FormLocacao
         aberto={formAberto}
         locacao={editando}
+        contratosModelo={contratosModelo}
         clientes={clientes.map((c) => c.nome)}
         onSalvar={salvar}
         onFechar={() => {

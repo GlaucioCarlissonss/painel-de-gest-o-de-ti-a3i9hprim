@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Menu, X, LogOut, Bell, Search, Monitor } from 'lucide-react'
+import { Menu, X, LogOut, Bell, Search, Monitor, AlertTriangle, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/state/AuthContext'
+import { useAppData } from '@/state/AppDataContext'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { ROTULO_PERFIL } from '@/lib/papeis'
 import { iniciaisDe } from '@/components/badgesOperacao'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,6 +16,16 @@ export default function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
   const { usuario, sair } = useAuth()
+  const { errosPorFonte, recarregar } = useAppData()
+
+  const fontesComErro = (Object.entries(errosPorFonte) as [string, string | null][])
+    .filter(([, msg]) => !!msg)
+    .map(([fonte, msg]) => ({ fonte, msg: msg as string }))
+  const temErro = fontesComErro.length > 0
+
+  const tentarNovamente = () => {
+    void recarregar()
+  }
 
   const logout = () => {
     sair()
@@ -225,6 +238,23 @@ export default function Layout() {
             </div>
           </div>
         </header>
+
+        {/* Banner de erro por fonte (carga resiliente) */}
+        {temErro && (
+          <div
+            role="alert"
+            className="mx-4 sm:mx-6 lg:mx-8 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600" />
+            <p className="flex-1 min-w-[200px]">
+              <strong>Falha ao carregar:</strong> {fontesComErro.map((f) => f.fonte).join(', ')} —
+              as demais fontes seguem disponíveis.
+            </p>
+            <Button size="sm" variant="outline" onClick={tentarNovamente} className="gap-1.5">
+              <RefreshCw className="w-3.5 h-3.5" /> Tentar novamente
+            </Button>
+          </div>
+        )}
 
         {/* Dynamic Page Outlet */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8">

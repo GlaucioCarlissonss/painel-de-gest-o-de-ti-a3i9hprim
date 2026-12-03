@@ -1,7 +1,9 @@
 // Formulário de abertura de chamado com classificação automática de
-// prioridade/SLA e designação automática via fila inteligente (Fases 6 e 7).
+// prioridade/SLA e designação automática via fila inteligente (Fases 6 e 7),
+// com upload REAL de anexos (fotos jpg/png e documentos pdf) no PocketBase.
 import { useMemo, useState } from 'react'
-import { Wand2, Paperclip } from 'lucide-react'
+import { Wand2, Paperclip, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,6 +24,7 @@ import {
   classificarChamado,
   isTipoProjeto,
 } from '@/lib/regras'
+import { ANEXOS_ACEITOS, motivoRejeicao } from '@/services/anexos'
 
 const TIPOS: TipoChamado[] = [
   'Suporte N1',
@@ -44,7 +47,7 @@ interface Props {
   clientes: Cliente[]
   locacoes: Locacao[]
   chamados: Chamado[]
-  onEnviar: (entrada: EntradaChamado) => void
+  onEnviar: (entrada: EntradaChamado, anexos: File[]) => void
   onCancelar: () => void
 }
 
@@ -61,7 +64,7 @@ export default function FormNovoChamado({
     equipamento: '',
     descricao: '',
   })
-  const [anexoNome, setAnexoNome] = useState<string | null>(null)
+  const [anexos, setAnexos] = useState<File[]>([])
   const tipoProjeto = isTipoProjeto(form.tipo)
 
   const equipamentosDoCliente = useMemo(
@@ -97,16 +100,35 @@ export default function FormNovoChamado({
 
   const envioOk = form.cliente && form.descricao && (!tipoProjeto || form.prazoHoras)
 
+  const receberAnexos = (lista: FileList | null) => {
+    if (!lista) return
+    const aceitos: File[] = []
+    for (const f of Array.from(lista)) {
+      const motivo = motivoRejeicao(f)
+      if (motivo) {
+        toast.error(motivo)
+        continue
+      }
+      aceitos.push(f)
+    }
+    setAnexos((prev) => [...prev, ...aceitos].slice(0, 10))
+  }
+
+  const removerAnexo = (indice: number) => setAnexos((prev) => prev.filter((_, i) => i !== indice))
+
   const enviar = (e: React.FormEvent) => {
     e.preventDefault()
     if (!envioOk) return
-    onEnviar({
-      clienteNome: form.cliente,
-      tipo: form.tipo,
-      descricao: form.descricao,
-      equipamento: form.equipamento || undefined,
-      prazoHoras: tipoProjeto ? form.prazoHoras : undefined,
-    })
+    onEnviar(
+      {
+        clienteNome: form.cliente,
+        tipo: form.tipo,
+        descricao: form.descricao,
+        equipamento: form.equipamento || undefined,
+        prazoHoras: tipoProjeto ? form.prazoHoras : undefined,
+      },
+      anexos,
+    )
   }
 
   return (
@@ -213,22 +235,44 @@ export default function FormNovoChamado({
         />
       </div>
 
-      {/* Anexo apenas visual/mock */}
+      {/* Anexos reais (fotos e documentos) — upload no PocketBase */}
       <div className="space-y-1.5">
-        <Label>Anexo (demonstração)</Label>
+        <Label htmlFor="chamado-anexos">Anexos (fotos ou PDF, máx. 20 MB cada)</Label>
         <label
-          className={cnWrapper(
-            'flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 transition-colors',
-          )}
+          className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 transition-colors"
+          htmlFor="chamado-anexos"
         >
           <Paperclip className="w-4 h-4" />
-          <span>{anexoNome ?? 'Anexar print ou documento (não é enviado)'}</span>
-          <input
-            type="file"
-            className="sr-only"
-            onChange={(e) => setAnexoNome(e.target.files?.[0]?.name ?? null)}
-          />
+          <span>Adicionar print, foto ou documento</span>
         </label>
+        <input
+          id="chamado-anexos"
+          type="file"
+          className="sr-only"
+          accept={ANEXOS_ACEITOS}
+          multiple
+          onChange={(e) => receberAnexos(e.target.files)}
+        />
+        {anexos.length > 0 && (
+          <ul className="space-y-1">
+            {anexos.map((f, i) => (
+              <li
+                key={`${f.name}-${i}`}
+                className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600"
+              >
+                <span className="truncate">{f.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removerAnexo(i)}
+                  className="text-slate-400 hover:text-red-600"
+                  aria-label={`Remover anexo ${f.name}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Pré-visualização da classificação automática */}
@@ -280,9 +324,4 @@ export default function FormNovoChamado({
       </div>
     </form>
   )
-}
-
-// wrapper de classes para manter o JSX limpo
-function cnWrapper(...classes: (string | false | undefined)[]) {
-  return classes.filter(Boolean).join(' ')
 }

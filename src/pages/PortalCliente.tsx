@@ -196,7 +196,7 @@ export default function PortalCliente() {
         onFechar={() => setBotAberto(false)}
         clienteNome={clienteEfetivo}
         locacoesDoCliente={locacoesDoCliente}
-        onEnviar={(entrada) => abrirChamado(entrada, true)}
+        onEnviar={(entrada, anexos) => abrirChamado(entrada, true, anexos)}
       />
     </div>
   )

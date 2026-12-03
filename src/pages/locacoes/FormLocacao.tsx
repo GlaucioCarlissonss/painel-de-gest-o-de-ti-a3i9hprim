@@ -1,5 +1,10 @@
-// Formulário/diálogo de locação: cadastro, edição e renovação.
-import { useEffect, useState } from 'react'
+// Formulário/diálogo de locação: cadastro, edição, renovação e anexos.
+// Novo: seletor "Criar a partir de contrato pronto" (contratos_modelo) que
+// pré-preenche tipo, período e valor (editáveis depois) e upload real de
+// anexos (fotos jpg/png e documentos pdf) gravados no PocketBase.
+import { useEffect, useMemo, useState } from 'react'
+import { FileText } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +26,7 @@ import {
 import { TipoEquipamento } from '@/data/mockData'
 import { NovaLocacao } from '@/state/AppDataContext'
 import { parseDataBR, formatarDataBR } from '@/lib/regras'
+import { ANEXOS_ACEITOS, motivoRejeicao } from '@/services/anexos'
 
 const TIPOS_EQUIPAMENTO: TipoEquipamento[] = [
   'Impressora Laser',
@@ -40,8 +46,20 @@ interface Props {
   /** null = cadastro; objeto = edição */
   locacao: LocacaoEdicao | null
   clientes: string[]
-  onSalvar: (dados: NovaLocacao) => void
+  contratosModelo: ContratoModeloView[]
+  onSalvar: (dados: NovaLocacao, anexos: File[]) => void
   onFechar: () => void
+}
+
+/** Forma pública do contrato pronto usada pelo formulário. */
+export interface ContratoModeloView {
+  id: string
+  nome: string
+  cliente: string
+  tipoEquipamento: string
+  periodoMeses: number
+  valorMensal: number
+  clausulas: string
 }
 
 const vazio = (cliente = ''): NovaLocacao => ({
@@ -53,10 +71,19 @@ const vazio = (cliente = ''): NovaLocacao => ({
   valorMensal: 0,
 })
 
-export default function FormLocacao({ aberto, locacao, clientes, onSalvar, onFechar }: Props) {
+export default function FormLocacao({
+  aberto,
+  locacao,
+  clientes,
+  contratosModelo,
+  onSalvar,
+  onFechar,
+}: Props) {
   const isEdicao = Boolean(locacao)
   const [form, setForm] = useState<NovaLocacao>(vazio())
   const [valorTexto, setValorTexto] = useState('')
+  const [modeloId, setModeloId] = useState('')
+  const [anexos, setAnexos] = useState<File[]>([])
 
   useEffect(() => {
     if (!aberto) return
@@ -68,10 +95,50 @@ export default function FormLocacao({ aberto, locacao, clientes, onSalvar, onFec
       setForm(vazio())
       setValorTexto('')
     }
+    setModeloId('')
+    setAnexos([])
   }, [aberto, locacao])
+
+  const modeloEscolhido = useMemo(
+    () => contratosModelo.find((m) => m.id === modeloId) ?? null,
+    [contratosModelo, modeloId],
+  )
+
+  const aplicarModelo = (id: string) => {
+    setModeloId(id)
+    const m = contratosModelo.find((x) => x.id === id)
+    if (!m) return
+    const inicio = parseDataBR(form.dataInicio)
+    const fim = new Date(inicio)
+    fim.setMonth(fim.getMonth() + (m.periodoMeses || 12))
+    setForm((f) => ({
+      ...f,
+      tipoEquipamento: (TIPOS_EQUIPAMENTO.includes(m.tipoEquipamento as TipoEquipamento)
+        ? m.tipoEquipamento
+        : 'Notebook') as TipoEquipamento,
+      dataFim: formatarDataBR(fim),
+      valorMensal: m.valorMensal,
+    }))
+    setValorTexto(String(m.valorMensal))
+    if (m.cliente && clientes.includes(m.cliente)) set('cliente', m.cliente)
+  }
 
   const set = <K extends keyof NovaLocacao>(campo: K, valor: NovaLocacao[K]) =>
     setForm((f) => ({ ...f, [campo]: valor }))
+
+  const receberAnexos = (lista: FileList | null) => {
+    if (!lista) return
+    const aceitos: File[] = []
+    for (const f of Array.from(lista)) {
+      const motivo = motivoRejeicao(f)
+      if (motivo) {
+        toast.error(motivo)
+        continue
+      }
+      aceitos.push(f)
+    }
+    setAnexos((prev) => [...prev, ...aceitos].slice(0, 10))
+  }
 
   const valido =
     form.cliente.trim() &&
@@ -84,7 +151,7 @@ export default function FormLocacao({ aberto, locacao, clientes, onSalvar, onFec
   const salvar = (e: React.FormEvent) => {
     e.preventDefault()
     if (!valido) return
-    onSalvar({ ...form, cliente: form.cliente.trim(), valorMensal: Number(valorTexto) })
+    onSalvar({ ...form, cliente: form.cliente.trim(), valorMensal: Number(valorTexto) }, anexos)
     onFechar()
   }
 
@@ -100,6 +167,32 @@ export default function FormLocacao({ aberto, locacao, clientes, onSalvar, onFec
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={salvar} className="space-y-4">
+          {!isEdicao && (
+            <div className="space-y-1.5 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
+              <Label htmlFor="loc-modelo" className="flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-blue-600" /> Criar a partir de contrato pronto
+              </Label>
+              <Select value={modeloId} onValueChange={aplicarModelo}>
+                <SelectTrigger id="loc-modelo">
+                  <SelectValue placeholder="Selecione um contrato pronto (opcional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {contratosModelo.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {modeloEscolhido && (
+                <p className="text-xs text-slate-600">
+                  {modeloEscolhido.tipoEquipamento} · {modeloEscolhido.periodoMeses} meses ·
+                  preenche tipo, período e valor (editáveis abaixo).
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>Cliente *</Label>
@@ -181,6 +274,24 @@ export default function FormLocacao({ aberto, locacao, clientes, onSalvar, onFec
                 onChange={(e) => setValorTexto(e.target.value)}
                 placeholder="0,00"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="loc-anexos">Anexos (fotos ou PDF, máx. 20 MB cada)</Label>
+              <Input
+                id="loc-anexos"
+                type="file"
+                accept={ANEXOS_ACEITOS}
+                multiple
+                onChange={(e) => receberAnexos(e.target.files)}
+              />
+              {anexos.length > 0 && (
+                <ul className="text-xs text-slate-500 list-disc pl-4">
+                  {anexos.map((f, i) => (
+                    <li key={`${f.name}-${i}`}>{f.name}</li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
           <DialogFooter>

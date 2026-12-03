@@ -3,6 +3,8 @@
 // realtime para reagir a mudanças. Cada ação do usuário (abrir chamado, mover
 // kanban, atribuir técnico, cadastrar/renovar locação) grava via API — a tela
 // atualiza pelo realtime, com atualização otimista quando é imediata.
+// Carga resiliente: cada coleção falha sozinha (Promise.allSettled) e o erro
+// fica por fonte, com recarregar() exposto para o banner do Layout.
 import {
   createContext,
   useCallback,
@@ -14,10 +16,10 @@ import {
   ReactNode,
 } from 'react'
 import pb from '@/lib/pocketbase/client'
+import { toast } from 'sonner'
 import {
   Chamado,
   EventoTimeline,
-  HOJE_MOCK,
   Locacao,
   StatusChamado,
   Tecnico,
@@ -31,6 +33,7 @@ import {
   formatarDataBR,
   proximoNumeroChamado,
 } from '@/lib/regras'
+import { hoje } from '@/lib/hoje'
 import {
   fetchChamados,
   fetchClientes,
@@ -39,6 +42,7 @@ import {
   mapChamado,
   mapLocacao,
 } from '@/services/pbData'
+import { anexarAoForm } from '@/services/anexos'
 import { useRealtime } from '@/hooks/use-realtime'
 import { persistirChamado, statusPorVencimento, toRecord } from '@/state/appDataHelpers'
 import { useAutorLogado } from '@/state/usePapelAtual'
@@ -52,35 +56,66 @@ export interface NovaLocacao {
   valorMensal: number
 }
 
+export type FonteDados = 'chamados' | 'locacoes' | 'clientes' | 'tecnicos'
+
+export type ErrosPorFonte = Record<FonteDados, string | null>
+
+const FONTE_VAZIA: ErrosPorFonte = {
+  chamados: null,
+  locacoes: null,
+  clientes: null,
+  tecnicos: null,
+}
+
 interface AppDataContexto {
   agora: Date
   carregando: boolean
   seloFonte: 'Dados do banco'
   erro: string | null
+  errosPorFonte: ErrosPorFonte
+  recarregar: () => void
+  contratosModelo: ContratoModelo[]
   chamados: Chamado[]
   locacoes: Locacao[]
   clientes: Cliente[]
   tecnicos: Tecnico[]
-  abrirChamado: (entrada: EntradaChamado, viaPortal?: boolean) => Chamado
+  abrirChamado: (entrada: EntradaChamado, viaPortal?: boolean, anexos?: File[]) => Chamado
   moverChamado: (id: string, novoStatus: StatusChamado) => void
   atribuirTecnico: (id: string, tecnicoNome: string) => void
   escalonarChamado: (id: string) => void
-  cadastrarLocacao: (dados: NovaLocacao) => Locacao
+  cadastrarLocacao: (dados: NovaLocacao, anexos?: File[]) => Locacao
   editarLocacao: (id: string, dados: Partial<NovaLocacao>) => void
   renovarLocacao: (id: string, novaDataFim: string) => void
   encerrarLocacao: (id: string) => void
 }
 
+/** Contrato pronto (coleção contratos_modelo) para pré-preencher locações. */
+export interface ContratoModelo {
+  id: string
+  nome: string
+  cliente: string
+  tipoEquipamento: string
+  periodoMeses: number
+  valorMensal: number
+  clausulas: string
+}
+
 const Ctx = createContext<AppDataContexto | null>(null)
+
+function mensagemDe(e: unknown, fonte: string): string {
+  return `Falha ao carregar ${fonte}. Verifique a conexão.`
+}
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [chamados, setChamados] = useState<Chamado[]>([])
   const [locacoes, setLocacoes] = useState<Locacao[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([])
+  const [contratosModelo, setContratosModelo] = useState<ContratoModelo[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
-  const agora = HOJE_MOCK
+  const [errosPorFonte, setErrosPorFonte] = useState<ErrosPorFonte>(FONTE_VAZIA)
+  const agora = useMemo(() => hoje(), [])
   const autorLogado = useAutorLogado()
 
   const proximoId = useRef(100)
@@ -91,37 +126,57 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [])
 
   /* ------------------------------ carga inicial ------------------------------ */
-  useEffect(() => {
-    let vivo = true
-    async function carregar() {
-      setCarregando(true)
-      setErro(null)
-      try {
-        const [chs, locs, cls, tecs] = await Promise.all([
-          fetchChamados(),
-          fetchLocacoes(),
-          fetchClientes(),
-          fetchTecnicos(),
-        ])
-        if (!vivo) return
-        setChamados(chs)
-        setLocacoes(locs)
-        setClientes(cls)
-        setTecnicos(tecs)
-      } catch (e) {
-        if (vivo) {
-          setErro('Não foi possível carregar os dados do banco. Verifique a conexão.')
-          console.error('Falha na carga inicial do banco:', e)
-        }
-      } finally {
-        if (vivo) setCarregando(false)
+  // Resiliente: cada fonte falha sozinha (allSettled); o app nunca fica
+  // inteiro vazio por causa de uma coleção só.
+  const carregar = useCallback(async () => {
+    setCarregando(true)
+    setErro(null)
+    setErrosPorFonte(FONTE_VAZIA)
+    const resultados = await Promise.allSettled([
+      fetchChamados(),
+      fetchLocacoes(),
+      fetchClientes(),
+      fetchTecnicos(),
+      pb.collection('contratos_modelo').getFullList({ sort: 'nome', requestKey: null }),
+    ])
+    const [chs, locs, cls, tecs, ctrs] = resultados
+
+    if (chs.status === 'fulfilled') setChamados(chs.value)
+    if (locs.status === 'fulfilled') setLocacoes(locs.value)
+    if (cls.status === 'fulfilled') setClientes(cls.value)
+    if (tecs.status === 'fulfilled') setTecnicos(tecs.value)
+    if (ctrs.status === 'fulfilled') {
+      setContratosModelo(
+        (ctrs.value as unknown as Record<string, unknown>[]).map(mapContratoModelo),
+      )
+    }
+
+    const falhas: Partial<ErrosPorFonte> = {}
+    const nomes: FonteDados[] = ['chamados', 'locacoes', 'clientes', 'tecnicos']
+    ;[chs, locs, cls, tecs].forEach((r, i) => {
+      if (r.status === 'rejected') {
+        falhas[nomes[i]] = mensagemDe(r.reason, nomes[i])
+        console.error(`Falha ao carregar ${nomes[i]}:`, r.reason)
       }
+    })
+    if (ctrs.status === 'rejected') {
+      console.error('Falha ao carregar contratos_modelo:', ctrs.reason)
     }
-    carregar()
-    return () => {
-      vivo = false
+    const teveFalha = Object.values(falhas).some(Boolean)
+    if (teveFalha) {
+      setErrosPorFonte({ ...FONTE_VAZIA, ...falhas })
+      setErro('Algumas fontes não carregaram. As demais seguem disponíveis.')
     }
+    setCarregando(false)
   }, [])
+
+  useEffect(() => {
+    void carregar()
+  }, [carregar])
+
+  const recarregar = useCallback(() => {
+    void carregar()
+  }, [carregar])
 
   /* -------------------------------- realtime --------------------------------- */
   useRealtime('chamados', ({ record, action }) => {
@@ -150,7 +205,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   /* ------------------------------- chamados ---------------------------------- */
 
   const abrirChamado = useCallback(
-    (entrada: EntradaChamado, viaPortal = false): Chamado => {
+    (entrada: EntradaChamado, viaPortal = false, anexos: File[] = []): Chamado => {
       const resultado = classificarChamado(entrada, {
         clientes,
         locacoes,
@@ -229,33 +284,65 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setChamados((prev) => [local, ...prev])
 
       const gravar = async () => {
-        const rec = await pb.collection('chamados').create({
-          numero,
-          cliente: local.cliente,
-          equipamento: local.equipamento ?? '',
-          tipo: local.tipo,
-          prioridade: local.prioridade,
-          status: local.status,
-          aberturaISO,
-          slaHoras: local.slaHoras,
-          prazoISO,
-          descricao: local.descricao ?? '',
-          tecnico: local.tecnico ?? '',
-          abertoViaPortal: viaPortal,
-          timeline: JSON.stringify(eventos),
-        })
-        const gravado = mapChamado(rec as unknown as Record<string, unknown>)
+        let rec: Record<string, unknown>
+        if (anexos.length > 0) {
+          // Upload real de arquivos: FormData com o anexo(s) + campos do chamado.
+          const form = new FormData()
+          form.append('numero', numero)
+          form.append('cliente', local.cliente)
+          form.append('equipamento', local.equipamento ?? '')
+          form.append('tipo', local.tipo)
+          form.append('prioridade', local.prioridade)
+          form.append('status', local.status)
+          form.append('aberturaISO', aberturaISO)
+          form.append('slaHoras', String(local.slaHoras))
+          form.append('prazoISO', prazoISO)
+          form.append('descricao', local.descricao ?? '')
+          form.append('tecnico', local.tecnico ?? '')
+          form.append('abertoViaPortal', String(viaPortal))
+          form.append('timeline', JSON.stringify(eventos))
+          anexarAoForm(form, anexos)
+          const criado = await pb.collection('chamados').create(form)
+          rec = criado as unknown as Record<string, unknown>
+        } else {
+          const criado = await pb.collection('chamados').create({
+            numero,
+            cliente: local.cliente,
+            equipamento: local.equipamento ?? '',
+            tipo: local.tipo,
+            prioridade: local.prioridade,
+            status: local.status,
+            aberturaISO,
+            slaHoras: local.slaHoras,
+            prazoISO,
+            descricao: local.descricao ?? '',
+            tecnico: local.tecnico ?? '',
+            abertoViaPortal: viaPortal,
+            timeline: JSON.stringify(eventos),
+          })
+          rec = criado as unknown as Record<string, unknown>
+        }
+        const gravado = mapChamado(rec)
         setChamados((prev) => prev.map((c) => (c.id === local.id ? gravado : c)))
       }
-      gravar().catch((e) => {
-        console.error('Falha ao gravar chamado no banco:', e)
-        setChamados((prev) => prev.filter((c) => c.id !== local.id))
-        setErro('Não foi possível gravar o chamado no banco.')
-      })
+      gravar()
+        .then(() => {
+          toast.success(`Chamado ${numero} aberto.`, {
+            description: anexos.length > 0 ? `${anexos.length} anexo(s) enviado(s).` : undefined,
+          })
+        })
+        .catch((e) => {
+          console.error('Falha ao gravar chamado no banco:', e)
+          setChamados((prev) => prev.filter((c) => c.id !== local.id))
+          setErro('Não foi possível gravar o chamado no banco.')
+          toast.error('Não foi possível gravar o chamado no banco.', {
+            description: 'Verifique a conexão e tente abrir novamente.',
+          })
+        })
 
       return local
     },
-    [chamados, locacoes, clientes, tecnicos, agora, novoId],
+    [chamados, locacoes, clientes, tecnicos, agora, novoId, autorLogado],
   )
 
   const moverChamado = useCallback(
@@ -292,7 +379,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setChamados((prev) => prev.map((c) => (c.id === id ? atualizado : c)))
       persistirChamado(atualizado, setChamados, setErro)
     },
-    [chamados, agora, novoId],
+    [chamados, agora, novoId, autorLogado],
   )
 
   const atribuirTecnico = useCallback(
@@ -314,7 +401,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setChamados((prev) => prev.map((c) => (c.id === id ? atualizado : c)))
       persistirChamado(atualizado, setChamados, setErro)
     },
-    [chamados, agora, novoId],
+    [chamados, agora, novoId, autorLogado],
   )
 
   const escalonarChamado = useCallback(
@@ -339,13 +426,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setChamados((prev) => prev.map((c) => (c.id === id ? atualizado : c)))
       persistirChamado(atualizado, setChamados, setErro)
     },
-    [chamados, agora, novoId],
+    [chamados, agora, novoId, autorLogado],
   )
 
   /* -------------------------------- locações --------------------------------- */
 
   const cadastrarLocacao = useCallback(
-    (dados: NovaLocacao): Locacao => {
+    (dados: NovaLocacao, anexos: File[] = []): Locacao => {
       const idLocal = `temp-${novoId('loc')}`
       const local: Locacao = {
         id: idLocal,
@@ -355,15 +442,36 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setLocacoes((prev) => [local, ...prev])
 
       const gravar = async () => {
-        const rec = await pb.collection('locacoes').create(toRecord(dados))
-        const gravada = mapLocacao(rec as unknown as Record<string, unknown>)
+        let rec: Record<string, unknown>
+        if (anexos.length > 0) {
+          const form = new FormData()
+          for (const [campo, valor] of Object.entries(toRecord(dados))) {
+            form.append(campo, String(valor))
+          }
+          anexarAoForm(form, anexos)
+          const criado = await pb.collection('locacoes').create(form)
+          rec = criado as unknown as Record<string, unknown>
+        } else {
+          const criado = await pb.collection('locacoes').create(toRecord(dados))
+          rec = criado as unknown as Record<string, unknown>
+        }
+        const gravada = mapLocacao(rec)
         setLocacoes((prev) => prev.map((l) => (l.id === local.id ? gravada : l)))
       }
-      gravar().catch((e) => {
-        console.error('Falha ao gravar locação no banco:', e)
-        setLocacoes((prev) => prev.filter((l) => l.id !== local.id))
-        setErro('Não foi possível gravar a locação no banco.')
-      })
+      gravar()
+        .then(() => {
+          toast.success('Locação cadastrada.', {
+            description: `${dados.cliente} · ${dados.equipamento}`,
+          })
+        })
+        .catch((e) => {
+          console.error('Falha ao gravar locação no banco:', e)
+          setLocacoes((prev) => prev.filter((l) => l.id !== local.id))
+          setErro('Não foi possível gravar a locação no banco.')
+          toast.error('Não foi possível gravar a locação no banco.', {
+            description: 'Verifique a conexão e tente cadastrar novamente.',
+          })
+        })
       return local
     },
     [novoId],
@@ -379,9 +487,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     )
     pb.collection('locacoes')
       .update(id, toRecord(dados))
+      .then(() => {
+        toast.success('Locação atualizada.')
+      })
       .catch((e) => {
         console.error('Falha ao editar locação no banco:', e)
         setErro('Não foi possível atualizar a locação no banco.')
+        toast.error('Não foi possível atualizar a locação no banco.', {
+          description: 'A lista foi revertida? Tente salvar novamente.',
+        })
       })
   }, [])
 
@@ -401,9 +515,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       )
       pb.collection('locacoes')
         .update(id, { dataInicio: formatarDataBR(agora), dataFim: novaDataFim, status: 'Ativo' })
+        .then(() => {
+          toast.success('Locação renovada.', { description: `Novo fim: ${novaDataFim}` })
+        })
         .catch((e) => {
           console.error('Falha ao renovar locação no banco:', e)
           setErro('Não foi possível renovar a locação no banco.')
+          toast.error('Não foi possível renovar a locação no banco.')
         })
     },
     [agora],
@@ -415,9 +533,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     )
     pb.collection('locacoes')
       .update(id, { status: 'Encerrado' })
+      .then(() => {
+        toast.success('Locação encerrada. Movida para o histórico.')
+      })
       .catch((e) => {
         console.error('Falha ao encerrar locação no banco:', e)
         setErro('Não foi possível encerrar a locação no banco.')
+        toast.error('Não foi possível encerrar a locação no banco.')
       })
   }, [])
 
@@ -427,6 +549,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       carregando,
       seloFonte: 'Dados do banco' as const,
       erro,
+      errosPorFonte,
+      recarregar,
+      contratosModelo,
       chamados,
       locacoes,
       clientes,
@@ -444,6 +569,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       agora,
       carregando,
       erro,
+      errosPorFonte,
+      recarregar,
+      contratosModelo,
       chamados,
       locacoes,
       clientes,
@@ -466,6 +594,19 @@ export function useAppData(): AppDataContexto {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useAppData deve ser usado dentro de AppDataProvider')
   return ctx
+}
+
+/** Normaliza um registro de contratos_modelo. */
+function mapContratoModelo(rec: Record<string, unknown>): ContratoModelo {
+  return {
+    id: String(rec.id ?? ''),
+    nome: String(rec.nome ?? ''),
+    cliente: String(rec.cliente ?? ''),
+    tipoEquipamento: String(rec.tipoEquipamento ?? ''),
+    periodoMeses: Number(rec.periodoMeses ?? 12),
+    valorMensal: Number(rec.valorMensal ?? 0),
+    clausulas: String(rec.clausulas ?? ''),
+  }
 }
 
 function formatarISO(data: Date): string {
