@@ -1,8 +1,10 @@
 // Helpers do AppDataContext extraídos para manter o provider enxuto:
 // status de locação por vencimento, patch de locação e persistência de chamado.
 import pb from '@/lib/pocketbase/client'
-import { Chamado, HOJE_MOCK, Locacao } from '@/data/mockData'
+import { toast } from 'sonner'
+import { Chamado, Locacao } from '@/data/mockData'
 import { parseDataBR } from '@/lib/regras'
+import { hoje } from '@/lib/hoje'
 import { mapChamado } from '@/services/pbData'
 
 /** Dados de uma locação ao criar/editar (mesma forma declarada no AppDataContext). */
@@ -15,10 +17,10 @@ interface NovaLocacao {
   valorMensal: number
 }
 
-/** Recalcula o status da locação pela data de fim vs. hoje. */
+/** Recalcula o status da locação pela data de fim vs. hoje (data REAL do dia). */
 export function statusPorVencimento(l: Locacao): Locacao['status'] {
   if (l.status === 'Encerrado') return 'Encerrado'
-  const dias = (parseDataBR(l.dataFim).getTime() - HOJE_MOCK.getTime()) / 86_400_000
+  const dias = (parseDataBR(l.dataFim).getTime() - hoje().getTime()) / 86_400_000
   return dias <= 7 ? 'Vencendo em 7 dias' : 'Ativo'
 }
 
@@ -50,9 +52,15 @@ export function persistirChamado(
     .then((rec) => {
       const gravado = mapChamado(rec as unknown as Record<string, unknown>)
       setChamados((prev) => prev.map((c) => (c.id === chamado.id ? gravado : c)))
+      toast.success(`Chamado ${gravado.numero} atualizado.`, {
+        description: `Status: ${gravado.status}${gravado.tecnico ? ` · ${gravado.tecnico}` : ''}`,
+      })
     })
     .catch((e) => {
       console.error('Falha ao gravar chamado no banco:', e)
       setErro('Não foi possível gravar a alteração do chamado no banco.')
+      toast.error('Não foi possível gravar a alteração do chamado.', {
+        description: 'Verifique a conexão e tente mover/atribuir novamente.',
+      })
     })
 }
