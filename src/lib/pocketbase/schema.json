@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T12:37:38.650Z",
+  "generatedAt": "2026-12-05T12:54:28.818Z",
   "collections": [
     {
       "name": "users",
@@ -653,8 +653,39 @@
         "update": null,
         "delete": null
       },
-      "fields": [],
-      "indexes": []
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prefixo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chaveHash",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimoUso",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": ["CREATE INDEX `idx_chaves_api_prefixo` ON `chaves_api` (prefixo)"]
     },
     {
       "name": "log_api",
@@ -666,7 +697,44 @@
         "update": null,
         "delete": null
       },
-      "fields": [],
+      "fields": [
+        {
+          "name": "chaveNome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "metodo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rota",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "payloadResumido",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resposta",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
       "indexes": []
     }
   ]

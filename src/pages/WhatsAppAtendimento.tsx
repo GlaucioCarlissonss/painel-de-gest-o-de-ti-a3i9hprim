@@ -32,9 +32,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useAppData } from '@/state/AppDataContext'
 import { usePapelAtual } from '@/state/usePapelAtual'
-import { classificarChamado } from '@/lib/regras'
-import { hoje } from '@/lib/hoje'
-import type { Chamado, PrioridadeChamado } from '@/data/mockData'
+import type { Chamado } from '@/data/mockData'
 import { BadgeStatusChamado } from '@/components/badgesOperacao'
 import LogoIarx from '@/components/LogoIarx'
 
@@ -150,7 +148,6 @@ const CONVERSAS_INICIAIS: ConversaZap[] = [
       { id: 'm1', autor: 'cliente', texto: 'A internet caiu de novo na sala 2.', hora: 'ontem' },
       { id: 'm2', autor: 'atendente', texto: 'Técnico a caminho com cabo novo.', hora: 'ontem' },
       { id: 'm3', autor: 'cliente', texto: 'Voltou! Obrigado.', hora: 'ontem' },
-      etapa,
     ],
   },
   {
@@ -191,7 +188,7 @@ const CONVERSAS_INICIAIS: ConversaZap[] = [
 /* ------------------------------ Componente ------------------------------ */
 
 export default function WhatsAppAtendimento() {
-  const { chamados, criarChamado } = useAppData()
+  const { chamados, clientes, locacoes, abrirChamado } = useAppData()
   const papel = usePapelAtual()
   const [conversas, setConversas] = useState<ConversaZap[]>(CONVERSAS_INICIAIS)
   const [selecionadaId, setSelecionadaId] = useState<string | null>(
@@ -265,37 +262,20 @@ export default function WhatsAppAtendimento() {
     setChamadoEscolhido('')
   }
 
-  const abrirNovoChamado = async () => {
+  const abrirNovoChamado = () => {
     if (!selecionada || !descricaoNovo.trim()) return
     const primeira = selecionada.mensagens.find((m) => m.autor === 'cliente')?.texto ?? ''
-    const entrada = {
-      descricao: descricaoNovo.trim(),
-      cliente: selecionada.contato,
-      equipamento: primeira,
-    }
-    const resultado = classificarChamado(entrada)
-    try {
-      await criarChamado({
-        numero: '',
-        cliente: selecionada.contato,
-        equipamento: primeira,
-        tipo: resultado.tipo,
-        prioridade: resultado.prioridade as PrioridadeChamado,
-        status: 'Aberto',
-        aberturaISO: new Date().toISOString(),
-        slaHoras: resultado.slaHoras,
-        prazoISO: resultado.prazoISO,
-        descricao: `[WhatsApp ${selecionada.telefone}] ${descricaoNovo.trim()}`,
-        tecnico: '',
-        abertoViaPortal: false,
-        timeline: [],
-      } as unknown as Chamado)
-      toast.success(`Chamado aberto (${resultado.tipo}, prioridade ${resultado.prioridade}).`)
-      setDialogoNovo(false)
-      setDescricaoNovo('')
-    } catch {
-      toast.error('Falha ao abrir o chamado.')
-    }
+    const criado = abrirChamado({
+      clienteNome: selecionada.contato,
+      tipo: 'Suporte N1',
+      descricao: `[WhatsApp ${selecionada.telefone}] ${descricaoNovo.trim()}`,
+      equipamento: primeira || undefined,
+    })
+    toast.success(
+      `Chamado ${criado.numero} aberto (${criado.tipo}, prioridade ${criado.prioridade}, SLA ${criado.slaHoras}h).`,
+    )
+    setDialogoNovo(false)
+    setDescricaoNovo('')
   }
 
   const marcarResolvida = () => {

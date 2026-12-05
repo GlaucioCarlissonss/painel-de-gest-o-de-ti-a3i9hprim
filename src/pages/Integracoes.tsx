@@ -28,8 +28,8 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import LogoIarx from '@/components/LogoIarx'
-import { pb } from '@/lib/pocketbase/client'
-import { isSessaoExpirada, limparSessaoExpirada } from '@/state/errosGravacao'
+import pb from '@/lib/pocketbase/client'
+import { limparSessaoExpirada } from '@/state/errosGravacao'
 
 interface ChaveApi {
   id: string
@@ -89,14 +89,13 @@ export default function Integracoes() {
     setCarregando(true)
     try {
       const [ch, lg] = await Promise.all([
-        pb.send('/backend/v1/api/chaves', {}),
-        pb.send('/backend/v1/api/log', {}),
+        pb.send('/backend/v1/api/chaves', { method: 'GET' }),
+        pb.send('/backend/v1/api/log', { method: 'GET' }),
       ])
       setChaves((ch as { chaves: ChaveApi[] }).chaves ?? [])
       setLogs((lg as { logs: LogApi[] }).logs ?? [])
     } catch (e) {
-      if (isSessaoExpirada(e)) limparSessaoExpirada()
-      toast.error('Falha ao carregar chaves/log de API.')
+      if (!limparSessaoExpirada(e)) toast.error('Falha ao carregar chaves/log de API.')
     } finally {
       setCarregando(false)
     }
@@ -126,8 +125,7 @@ export default function Integracoes() {
       await carregar()
       toast.success('Chave criada — copie agora: ela será mostrada apenas uma vez.')
     } catch (e) {
-      if (isSessaoExpirada(e)) limparSessaoExpirada()
-      toast.error('Falha ao criar a chave.')
+      if (!limparSessaoExpirada(e)) toast.error('Falha ao criar a chave.')
     } finally {
       setCriando(false)
     }
@@ -143,8 +141,7 @@ export default function Integracoes() {
       toast.success(chave.ativo ? 'Chave revogada.' : 'Chave reativada.')
       await carregar()
     } catch (e) {
-      if (isSessaoExpirada(e)) limparSessaoExpirada()
-      toast.error('Falha ao alterar a chave.')
+      if (!limparSessaoExpirada(e)) toast.error('Falha ao alterar a chave.')
     }
   }
 
