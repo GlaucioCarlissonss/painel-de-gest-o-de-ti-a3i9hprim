@@ -27,6 +27,13 @@
 // GET /backend/v1/whatsapp/status
 // ---------------------------------------------------------------------------
 routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
+  // P0 (05/12/2026): estas rotas estavam abertas — anonimo conseguia parear o
+  // proprio celular no lugar da empresa e enviar pelo numero dela. Agora
+  // exigem sessao. O webhook segue aberto porque quem chama e a Evolution,
+  // autenticada pelo header apikey.
+  if (!e.requestInfo().auth) {
+    return e.json(401, { ok: false, erro: 'Sessão necessária.' })
+  }
   const url = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/+$/, '')
   const key = $os.getenv('EVOLUTION_API_KEY') || ''
   if (!url || !key) {
@@ -77,6 +84,9 @@ routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
 // POST /backend/v1/whatsapp/conectar — cria/verifica instância na Evolution
 // ---------------------------------------------------------------------------
 routerAdd('POST', '/backend/v1/whatsapp/conectar', (e) => {
+  if (!e.requestInfo().auth) {
+    return e.json(401, { ok: false, erro: 'Sessão necessária.' })
+  }
   const url = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/+$/, '')
   const key = $os.getenv('EVOLUTION_API_KEY') || ''
   if (!url || !key) {
@@ -135,6 +145,9 @@ routerAdd('POST', '/backend/v1/whatsapp/conectar', (e) => {
 // GET /backend/v1/whatsapp/qrcode — busca o QR de pareamento
 // ---------------------------------------------------------------------------
 routerAdd('GET', '/backend/v1/whatsapp/qrcode', (e) => {
+  if (!e.requestInfo().auth) {
+    return e.json(401, { ok: false, erro: 'Sessão necessária.' })
+  }
   const url = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/+$/, '')
   const key = $os.getenv('EVOLUTION_API_KEY') || ''
   if (!url || !key) {
@@ -181,6 +194,9 @@ routerAdd('GET', '/backend/v1/whatsapp/qrcode', (e) => {
 // POST /backend/v1/whatsapp/enviar — envio real de mensagem de texto
 // ---------------------------------------------------------------------------
 routerAdd('POST', '/backend/v1/whatsapp/enviar', (e) => {
+  if (!e.requestInfo().auth) {
+    return e.json(401, { ok: false, erro: 'Sessão necessária.' })
+  }
   const url = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/+$/, '')
   const key = $os.getenv('EVOLUTION_API_KEY') || ''
   if (!url || !key) {
