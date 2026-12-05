@@ -26,11 +26,17 @@
 // POST /backend/v1/whatsapp/webhook — recebe a Evolution (público, apikey)
 // ---------------------------------------------------------------------------
 routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
+  // Autentica pela chave da Evolution OU pela chave de webhook do projeto.
+  // A primeira é o que a Evolution realmente envia; a segunda permite testar e
+  // rotacionar sem tocar no servidor da VPS.
   var chave = ''
+  var chaveWebhook = ''
   try {
     chave = $os.getenv('EVOLUTION_API_KEY') || ''
+    chaveWebhook = $os.getenv('EVOLUTION_WEBHOOK_KEY') || ''
   } catch (_) {
     chave = ''
+    chaveWebhook = ''
   }
   var recebida = ''
   try {
@@ -38,7 +44,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   } catch (_) {
     recebida = ''
   }
-  if (!chave || !recebida || recebida !== chave) {
+  var bate =
+    recebida !== '' && (recebida === chave || (chaveWebhook !== '' && recebida === chaveWebhook))
+  if (!bate) {
     return e.json(401, { ok: false, erro: 'Webhook não autorizado.' })
   }
 
