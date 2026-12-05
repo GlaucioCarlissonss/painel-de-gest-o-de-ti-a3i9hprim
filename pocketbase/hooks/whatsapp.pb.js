@@ -655,13 +655,17 @@ routerAdd('POST', '/backend/v1/whatsapp/registrar-webhook', (e) => {
   }
   var eventos =
     Array.isArray(dados.eventos) && dados.eventos.length > 0 ? dados.eventos : ['MESSAGES_UPSERT']
+  // A Evolution v2.3.x espera o corpo ANINHADO em `webhook` (medido: enviar
+  // plano devolve 400 "instance requires property webhook").
   var corpo = {
-    enabled: true,
-    url: alvo,
-    webhookByEvents: false,
-    webhookBase64: false,
-    events: eventos,
-    headers: { apikey: chaveDestino, 'Content-Type': 'application/json' },
+    webhook: {
+      enabled: true,
+      url: alvo,
+      webhookByEvents: false,
+      webhookBase64: false,
+      events: eventos,
+      headers: { apikey: chaveDestino, 'Content-Type': 'application/json' },
+    },
   }
   try {
     var r = $http.send({
