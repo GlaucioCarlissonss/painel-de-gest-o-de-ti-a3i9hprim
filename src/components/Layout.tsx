@@ -9,6 +9,7 @@ import { ROTULO_PERFIL } from '@/lib/papeis'
 import { iniciaisDe } from '@/components/badgesOperacao'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import SidebarNav from '@/components/SidebarNav'
+import LogoIarx from '@/components/LogoIarx'
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -47,17 +48,7 @@ export default function Layout() {
       <aside className="hidden lg:flex lg:flex-col lg:w-[260px] lg:fixed lg:inset-y-0 bg-[#0F172A] text-slate-100 border-r border-slate-800 z-30 select-none">
         {/* Brand block */}
         <div className="flex items-center gap-3 px-5 py-6 border-b border-slate-800/80">
-          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-blue-600 shadow-md shadow-blue-900/30 text-white shrink-0">
-            <Monitor className="w-5 h-5" />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-base font-semibold tracking-tight text-white leading-tight truncate">
-              ITLoc Gestão
-            </span>
-            <span className="text-xs text-slate-400 font-normal leading-tight truncate">
-              Locações &amp; Service Desk
-            </span>
-          </div>
+          <LogoIarx tonClaro subtitulo="Service Desk" />
         </div>
 
         {/* Primary Navigation */}
@@ -108,18 +99,16 @@ export default function Layout() {
             <Menu className="w-6 h-6" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-600 text-white shrink-0">
-              <Monitor className="w-4 h-4" />
-            </div>
-            <span className="font-semibold text-sm tracking-tight text-white">ITLoc Gestão</span>
+            <LogoIarx tonClaro />
+            <span className="font-semibold text-sm tracking-tight text-white">Service Desk</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex px-2 py-0.5 text-[11px] font-medium bg-blue-900/60 text-blue-200 border border-blue-700/50 rounded-full">
+          <span className="hidden sm:inline-flex px-2 py-0.5 text-[11px] font-medium bg-iarx-azul-marinho/60 text-iarx-azul-claro border border-iarx-azul-claro/50 rounded-full">
             Banco
           </span>
-          <div className="w-8 h-8 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center justify-center text-xs font-semibold">
+          <div className="w-8 h-8 rounded-full bg-iarx-azul-claro/30 text-iarx-azul-claro border border-iarx-azul-claro/50 flex items-center justify-center text-xs font-semibold">
             {iniciaisDe(usuario?.nome ?? '—')}
           </div>
         </div>
@@ -141,13 +130,7 @@ export default function Layout() {
       >
         <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white">
-              <Monitor className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-white leading-tight">ITLoc Gestão</div>
-              <div className="text-[11px] text-slate-400">Locações &amp; Service Desk</div>
-            </div>
+            <LogoIarx tonClaro subtitulo="Service Desk" />
           </div>
           <button
             type="button"
@@ -164,7 +147,7 @@ export default function Layout() {
         <div className="p-4 border-t border-slate-800 bg-slate-900/40">
           <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-800/40 border border-slate-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center justify-center text-xs font-semibold">
+              <div className="w-8 h-8 rounded-full bg-iarx-azul-claro/30 text-iarx-azul-claro border border-iarx-azul-claro/50 flex items-center justify-center text-xs font-semibold">
                 {iniciaisDe(usuario?.nome ?? '—')}
               </div>
               <div>
@@ -198,7 +181,7 @@ export default function Layout() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar equipamentos, chamados, clientes…"
-                className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-slate-900 placeholder-slate-400 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-slate-900 placeholder-slate-400 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-iarx-azul-claro/20 focus:border-iarx-azul-claro transition-all"
               />
               {searchQuery && (
                 <button
@@ -232,8 +215,8 @@ export default function Layout() {
             </Tooltip>
 
             {/* Demo indicator pill */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-iarx-amarelo-claro border border-iarx-amarelo-escuro/30 text-iarx-azul-marinho text-xs font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-iarx-vermelho animate-pulse" />
               <span>Dados do banco</span>
             </div>
           </div>
@@ -263,7 +246,9 @@ export default function Layout() {
 
         {/* Global Footer note */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-slate-200 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>ITLoc Gestão v1.0 · Sistema de Locação de Equipamentos de TI & Service Desk</span>
+          <span>
+            Service Desk IARX v1.0 · Sistema de Locação de Equipamentos de TI & Service Desk
+          </span>
           <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>
       </div>

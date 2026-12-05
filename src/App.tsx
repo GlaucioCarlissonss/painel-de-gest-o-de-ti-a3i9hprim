@@ -18,6 +18,8 @@ import MapaFiliais from './pages/MapaFiliais'
 import PainelTv from './pages/PainelTv'
 import { TitulosPagar, TitulosReceber } from './pages/TitulosFinanceiro'
 import Usuarios from './pages/Usuarios'
+import Integracoes from './pages/Integracoes'
+import WhatsAppAtendimento from './pages/WhatsAppAtendimento'
 
 // ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
 // AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
@@ -128,6 +130,26 @@ const App = () => (
                   <ExigirLogin>
                     <ProtegerRota caminho="/financeiro">
                       <TitulosReceber />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/integracoes"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/integracoes">
+                      <Integracoes />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/whatsapp"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/whatsapp">
+                      <WhatsAppAtendimento />
                     </ProtegerRota>
                   </ExigirLogin>
                 }

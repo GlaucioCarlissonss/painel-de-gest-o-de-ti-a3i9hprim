@@ -3,12 +3,13 @@
 // controlado pelo próprio usuário). Visual segue o painel (navy #0F172A).
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Loader2, LogIn, Monitor } from 'lucide-react'
+import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/state/AuthContext'
 import { PERFIS, HOME_POR_PERFIL } from '@/lib/papeis'
+import LogoIarx from '@/components/LogoIarx'
 
 // Usuários de demonstração criados pela migração 1750000002 (seed idempotente).
 const DEMO = [
@@ -31,7 +32,7 @@ export default function Login() {
   const destino =
     (location.state as { de?: string } | null)?.de ?? HOME_POR_PERFIL[usuario?.perfil ?? 'admin']
   useEffect(() => {
-    document.title = 'Entrar | ITLoc Gestão'
+    document.title = 'Entrar | Service Desk IARX'
   }, [])
 
   if (!verificando && usuario) return <Navigate to={destino} replace />
@@ -63,17 +64,11 @@ export default function Login() {
       {/* Coluna esquerda: marca e contexto (navy) */}
       <aside className="lg:w-[42%] bg-[#0F172A] text-slate-100 flex flex-col justify-between p-8 lg:p-12">
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-blue-600 shadow-md shadow-blue-900/30">
-            <Monitor className="w-6 h-6" aria-hidden />
-          </div>
-          <div>
-            <p className="text-lg font-semibold text-white leading-tight">ITLoc Gestão</p>
-            <p className="text-xs text-slate-400">Locações &amp; Service Desk</p>
-          </div>
+          <LogoIarx tonClaro subtitulo="Service Desk" className="[&_svg]:h-11 [&_svg]:w-11" />
         </div>
         <div className="my-10 lg:my-0">
           <h1 className="text-3xl lg:text-4xl font-bold text-white leading-tight max-w-md">
-            Painel de Gestão de TI
+            Service Desk IARX
           </h1>
           <p className="mt-4 text-sm lg:text-base text-slate-300 max-w-md">
             Locação de equipamentos, service desk com SLA e visão de resultado — um acesso unificado
@@ -146,7 +141,7 @@ export default function Login() {
 
             <Button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-700"
+              className="w-full bg-iarx-azul-marinho hover:bg-iarx-azul-marinho-escuro"
               aria-disabled={enviando}
             >
               {enviando ? (

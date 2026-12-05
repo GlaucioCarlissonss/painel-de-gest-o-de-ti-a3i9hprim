@@ -1,4 +1,4 @@
-// Centralização dos dados mockados do Painel de Gestão de TI (ITLoc Gestão)
+// Centralização dos dados mockados do Service Desk IARX
 // Estruturado para fácil substituição futura por tabelas reais / API.
 // Onda 2: central de chamados, SLA, fila inteligente, designação e locações.
 
@@ -523,6 +523,6 @@ export const USUARIO_LOGADO = {
   nome: 'Rafael Mendes',
   iniciais: 'RM',
   cargo: 'Admin / Gestor',
-  empresa: 'ITLoc Gestão',
+  empresa: 'Service Desk IARX',
   subtitulo: 'Locações & Service Desk',
 }

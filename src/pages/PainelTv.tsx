@@ -16,6 +16,7 @@ import {
   alertasLocacao,
 } from '@/lib/regras'
 import { cn } from '@/lib/utils'
+import LogoIarx from '@/components/LogoIarx'
 
 const ROTACAO_MS = 15_000
 
@@ -110,11 +111,8 @@ export default function PainelTv() {
       {/* Barra superior: marca, relógio ao vivo e saída discreta */}
       <header className="flex items-center justify-between gap-4 px-6 sm:px-10 py-4 border-b border-slate-800/80">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-blue-600 text-white shrink-0">
-            <Tv className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-base sm:text-lg font-bold text-white truncate">ITLoc Gestão</div>
+          <LogoIarx tonClaro subtitulo="Service Desk" />
+          <div className="min-w-0 border-l border-slate-700 pl-3">
             <div className="text-xs sm:text-sm text-slate-400 capitalize truncate">
               {dataExtenso}
             </div>
@@ -122,7 +120,7 @@ export default function PainelTv() {
         </div>
         <div className="flex items-center gap-3 sm:gap-6">
           <div className="flex items-center gap-2 text-3xl sm:text-4xl font-bold tabular-nums tracking-tight text-white">
-            <Clock className="w-6 h-6 sm:w-8 sm:h-8 text-blue-400" aria-hidden="true" />
+            <Clock className="w-6 h-6 sm:w-8 sm:h-8 text-iarx-amarelo" aria-hidden="true" />
             {hora}
           </div>
           <button
@@ -156,7 +154,7 @@ export default function PainelTv() {
               onClick={() => setIndice(i)}
               className={cn(
                 'h-2.5 rounded-full transition-all',
-                i === indice ? 'w-8 bg-blue-500' : 'w-2.5 bg-slate-700 hover:bg-slate-600',
+                i === indice ? 'w-8 bg-iarx-amarelo' : 'w-2.5 bg-slate-700 hover:bg-slate-600',
               )}
             />
           ))}
@@ -174,7 +172,7 @@ export default function PainelTv() {
       {/* Rodapé discreto */}
       <footer className="px-6 sm:px-10 pb-6 text-xs text-slate-500 flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+          <span className="w-1.5 h-1.5 rounded-full bg-iarx-amarelo animate-pulse" />
           Dados do banco · rotação automática a cada 15s
         </span>
         <button
@@ -251,7 +249,9 @@ function BlocoFila({ chamados }: { chamados: Chamado[] }) {
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-lg font-bold text-blue-300">{chamado.numero}</span>
+              <span className="font-mono text-lg font-bold text-iarx-azul-claro-claro">
+                {chamado.numero}
+              </span>
               <span className="text-2xl font-bold text-white truncate">{chamado.cliente}</span>
             </div>
             <div className="text-base text-slate-400 mt-1">{chamado.tipo}</div>
@@ -261,7 +261,7 @@ function BlocoFila({ chamados }: { chamados: Chamado[] }) {
               className={cn(
                 'w-11 h-11 rounded-full border text-sm font-bold flex items-center justify-center',
                 chamado.tecnico
-                  ? 'bg-blue-600/30 text-blue-200 border-blue-500/40'
+                  ? 'bg-iarx-azul-claro/30 text-iarx-azul-claro-claro border-iarx-azul-claro/40'
                   : 'bg-slate-800 text-slate-400 border-slate-700',
               )}
             >

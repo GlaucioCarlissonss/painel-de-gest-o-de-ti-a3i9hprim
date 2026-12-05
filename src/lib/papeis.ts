@@ -31,7 +31,7 @@ export const HOME_POR_PERFIL: Record<Perfil, string> = {
 /** Rotas permitidas por perfil (além das comuns). null = acesso total. */
 export const ROTAS_POR_PERFIL: Record<Perfil, string[] | null> = {
   admin: null,
-  tecnico: ['/chamados'],
+  tecnico: ['/chamados', '/whatsapp'],
   cliente: ['/clientes'],
 }
 
@@ -41,8 +41,8 @@ export const ROTAS_PUBLICAS = ['/tv', '/login']
 /** Cores dos badges de perfil (tela /usuarios), na paleta do app. */
 export const CORES_PERFIL: Record<Perfil, string> = {
   admin: 'bg-violet-50 text-violet-700 border-violet-200',
-  tecnico: 'bg-blue-50 text-blue-700 border-blue-200',
-  cliente: 'bg-amber-50 text-amber-700 border-amber-200',
+  tecnico: 'bg-iarx-azul-claro-claro/15 text-iarx-azul-claro-escuro border-iarx-azul-claro/30',
+  cliente: 'bg-iarx-amarelo-claro text-iarx-amarelo-escuro border-iarx-amarelo/30',
 }
 
 /** O perfil pode abrir esta rota? admin = null = tudo liberado. */

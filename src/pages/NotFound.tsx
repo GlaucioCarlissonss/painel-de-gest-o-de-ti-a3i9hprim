@@ -2,6 +2,7 @@
 import { useLocation, Link } from 'react-router-dom'
 import { useEffect } from 'react'
 import { ArrowLeft, AlertTriangle } from 'lucide-react'
+import LogoIarx from '@/components/LogoIarx'
 
 const NotFound = () => {
   const location = useLocation()
@@ -13,7 +14,10 @@ const NotFound = () => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] p-4 text-[#0F172A]">
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm">
-        <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4 border border-amber-200">
+        <div className="flex justify-center mb-4">
+          <LogoIarx subtitulo="Service Desk" />
+        </div>
+        <div className="w-16 h-16 rounded-2xl bg-iarx-amarelo-claro text-iarx-amarelo-escuro flex items-center justify-center mx-auto mb-4 border border-iarx-amarelo/40">
           <AlertTriangle className="w-8 h-8" />
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">404</h1>
@@ -23,7 +27,7 @@ const NotFound = () => {
         </p>
         <Link
           to="/"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-colors shadow-sm"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-iarx-azul-marinho text-white font-semibold text-sm hover:bg-iarx-azul-marinho-escuro transition-colors shadow-sm"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Voltar ao Dashboard</span>

@@ -47,6 +47,22 @@ export default {
           'vermelho-claro': '#E8696B',
           'vermelho-escuro': '#A81F22',
         },
+        /* Rebranding: a escala genérica `blue` do Tailwind é remapeada para os
+           azuis IARX, cobrindo os usos existentes (botões, links, badges) sem
+           tocar nos semáforos de SLA (vermelho/verde/âmbar ficam intactos). */
+        blue: {
+          50: '#EEF3FA',
+          100: '#DCE7F4',
+          200: '#B8CEE8',
+          300: '#8FB1DA',
+          400: '#6C95C6',
+          500: '#4A7EB5',
+          600: '#3A6390',
+          700: '#2C4A70',
+          800: '#24395A',
+          900: '#1E2A4A',
+          950: '#141C33',
+        },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

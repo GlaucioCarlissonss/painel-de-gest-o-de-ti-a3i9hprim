@@ -14,6 +14,8 @@ import {
   UserCog,
   ArrowDownCircle,
   ArrowUpCircle,
+  Plug,
+  MessageCircle,
 } from 'lucide-react'
 import { useAppData } from '@/state/AppDataContext'
 import { useAuth } from '@/state/AuthContext'
@@ -38,6 +40,8 @@ const navItems: NavItemConfig[] = [
   { path: '/tv', label: 'Painel TV', icon: Tv },
   { path: '/financeiro/pagar', label: 'Títulos a Pagar', icon: ArrowDownCircle },
   { path: '/financeiro/receber', label: 'Títulos a Receber', icon: ArrowUpCircle },
+  { path: '/integracoes', label: 'Integrações (API)', icon: Plug },
+  { path: '/whatsapp', label: 'WhatsApp', icon: MessageCircle },
 ]
 
 export default function SidebarNav({
@@ -83,13 +87,13 @@ export default function SidebarNav({
           {({ isActive }) => (
             <>
               {isActive && (
-                <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-blue-500 rounded-r-md" />
+                <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-iarx-amarelo rounded-r-md" />
               )}
               <div className="flex items-center gap-3 min-w-0">
                 <item.icon
                   className={cn(
                     'w-5 h-5 shrink-0 transition-colors',
-                    isActive ? 'text-blue-400' : 'text-[#94A3B8] group-hover:text-white',
+                    isActive ? 'text-iarx-amarelo' : 'text-[#94A3B8] group-hover:text-white',
                   )}
                 />
                 <span className="truncate">{item.label}</span>
@@ -99,7 +103,7 @@ export default function SidebarNav({
                   className={cn(
                     'inline-flex items-center justify-center px-2 py-0.5 text-xs font-semibold rounded-full shrink-0',
                     isActive
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-iarx-azul-claro text-white'
                       : 'bg-slate-800 text-slate-300 group-hover:bg-slate-700',
                   )}
                 >
