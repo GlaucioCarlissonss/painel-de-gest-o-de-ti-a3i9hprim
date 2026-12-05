@@ -49,7 +49,13 @@ routerAdd('POST', '/backend/v1/api/chaves', (e) => {
     e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
     return
   }
-  const dados = e.request.body() || {}
+  // JSVM: e.request.body é um ReadCloser (não função); use requestInfo().body
+  let dados = {}
+  try {
+    dados = e.requestInfo().body || {}
+  } catch (errBody) {
+    dados = {}
+  }
   const nome = typeof dados.nome === 'string' ? dados.nome.trim().slice(0, 120) : ''
   if (!nome) {
     e.json(400, { ok: false, erro: "Informe o campo 'nome' da chave." })
@@ -110,7 +116,13 @@ routerAdd('PUT', '/backend/v1/api/chaves/{id}', (e) => {
     e.json(404, { ok: false, erro: 'Chave não encontrada.' })
     return
   }
-  const dados = e.request.body() || {}
+  // JSVM: e.request.body é um ReadCloser (não função); use requestInfo().body
+  let dados = {}
+  try {
+    dados = e.requestInfo().body || {}
+  } catch (errBody) {
+    dados = {}
+  }
   if (typeof dados.ativo !== 'boolean') {
     e.json(400, { ok: false, erro: 'Envie { ativo: true|false }.' })
     return
@@ -177,61 +189,5 @@ routerAdd('GET', '/backend/v1/api/log', (e) => {
   e.json(200, { ok: true, logs: logs })
 })
 
-/* ----------------------------------------------------------------------------
- * TESTE PONTUAL (temporário): a cada minuto o próprio backend chama
- * POST + DELETE /backend/v1/api/chamados com a chave demo "N8N Automações",
- * provando o endpoint de ponta a ponta. Cada rodada se limpa (exclui o chamado
- * de teste) e registra em log_api. Será removido do arquivo após a verificação.
- * -------------------------------------------------------------------------- */
-cronAdd('teste_api_pontual', '*/2 * * * *', () => {
-  const base = $os.getenv('PB_INSTANCE_URL') || ''
-  if (!base) {
-    console.log('teste_api_pontual: PB_INSTANCE_URL ausente')
-    return
-  }
-  const url = base.indexOf('://') >= 0 ? base : 'https://' + base
-  // Valor da chave demo semeada pela migração 1750000012.
-  const chave = 'sd-iarx-n8n-demo-chave-2026'
-  let criado = null
-  try {
-    const res = $http.send({
-      url: url + '/backend/v1/api/chamados',
-      method: 'POST',
-      headers: { 'X-API-Key': chave, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        acao: 'criar',
-        cliente: 'Matriz SP (teste automático)',
-        tipo: 'Suporte N1',
-        prioridade: 'Baixa',
-        descricao: 'Chamado de teste do endpoint de integração — será excluído automaticamente.',
-      }),
-      timeout: 15,
-    })
-    console.log(
-      'teste_api_pontual POST → ' + res.status_code + ' ' + String(res.body || '').slice(0, 300),
-    )
-    const corpo = JSON.parse(res.body || '{}')
-    if (res.status_code === 201 && corpo.chamado && corpo.chamado.id) criado = corpo.chamado.id
-  } catch (err) {
-    console.log('teste_api_pontual POST falhou: ' + err)
-  }
-  if (!criado) return
-  try {
-    const del = $http.send({
-      url: url + '/backend/v1/api/chamados/' + criado,
-      method: 'DELETE',
-      headers: { 'X-API-Key': chave },
-      timeout: 15,
-    })
-    console.log(
-      'teste_api_pontual DELETE ' +
-        criado +
-        ' → ' +
-        del.status_code +
-        ' ' +
-        String(del.body || '').slice(0, 200),
-    )
-  } catch (err) {
-    console.log('teste_api_pontual DELETE falhou: ' + err)
-  }
-})
+/* NOTA: o cron temporário teste_api_pontual (instrumento de debug do endpoint
+ * /backend/v1/api/chamados) foi removido após a verificação concluída. */

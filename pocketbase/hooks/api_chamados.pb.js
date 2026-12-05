@@ -245,7 +245,13 @@ routerAdd('POST', '/backend/v1/api/chamados', (e) => {
   if (!nomeChave) return falhar(401, 'Chave de API inválida ou revogada.')
   log.chaveNome = nomeChave
 
-  const dados = e.request.body() || {}
+  // JSVM: e.request.body é um ReadCloser (não função); use requestInfo().body
+  let dados = {}
+  try {
+    dados = e.requestInfo().body || {}
+  } catch (errBody) {
+    dados = {}
+  }
   const texto = (nome) =>
     typeof dados[nome] === 'string' && dados[nome].trim() ? dados[nome].trim() : ''
   const cliente = texto('cliente')
@@ -354,7 +360,13 @@ const atualizarHandler = (e) => {
   } catch (err) {
     return falhar(404, 'Chamado não encontrado.')
   }
-  const dados = e.request.body() || {}
+  // JSVM: e.request.body é um ReadCloser (não função); use requestInfo().body
+  let dados = {}
+  try {
+    dados = e.requestInfo().body || {}
+  } catch (errBody) {
+    dados = {}
+  }
   const permitidos = [
     'cliente',
     'equipamento',
