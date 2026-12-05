@@ -6,6 +6,7 @@ import { Chamado, Locacao } from '@/data/mockData'
 import { parseDataBR } from '@/lib/regras'
 import { hoje } from '@/lib/hoje'
 import { mapChamado } from '@/services/pbData'
+import { limparSessaoExpirada } from '@/state/errosGravacao'
 
 /** Dados de uma locação ao criar/editar (mesma forma declarada no AppDataContext). */
 interface NovaLocacao {
@@ -59,6 +60,8 @@ export function persistirChamado(
     .catch((e) => {
       console.error('Falha ao gravar chamado no banco:', e)
       setErro('Não foi possível gravar a alteração do chamado no banco.')
+      // 401 → sessão limpa; o AuthContext avisa "Sessão expirada".
+      if (limparSessaoExpirada(e)) return
       toast.error('Não foi possível gravar a alteração do chamado.', {
         description: 'Verifique a conexão e tente mover/atribuir novamente.',
       })

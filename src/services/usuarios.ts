@@ -10,6 +10,7 @@
 import pb from '@/lib/pocketbase/client'
 import { Perfil } from '@/lib/papeis'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { limparSessaoExpirada } from '@/state/errosGravacao'
 
 export interface UsuarioPainel {
   id: string
@@ -122,6 +123,8 @@ export async function definirAtivo(id: string, ativo: boolean): Promise<void> {
 
 /**Traduz os erros mais comuns do PocketBase para português. */
 function traduzErro(e: unknown, fallback: string): string {
+  // 401 → sessão caiu: limpa o authStore; o AuthContext avisa e desloga.
+  if (limparSessaoExpirada(e)) return 'Sessão expirada — entre novamente.'
   const msg = getErrorMessage(e)
   if (/Failed to create record/i.test(msg) || /validation/i.test(msg)) {
     if (/email/i.test(msg)) return 'E-mail inválido ou já cadastrado.'

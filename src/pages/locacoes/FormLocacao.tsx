@@ -26,7 +26,7 @@ import {
 import { TipoEquipamento } from '@/data/mockData'
 import { NovaLocacao } from '@/state/AppDataContext'
 import { parseDataBR, formatarDataBR } from '@/lib/regras'
-import { ANEXOS_ACEITOS, motivoRejeicao } from '@/services/anexos'
+import { ANEXOS_ACEITOS, motivoRejeicao, urlDeAnexo } from '@/services/anexos'
 
 const TIPOS_EQUIPAMENTO: TipoEquipamento[] = [
   'Impressora Laser',
@@ -39,6 +39,8 @@ const TIPOS_EQUIPAMENTO: TipoEquipamento[] = [
 export interface LocacaoEdicao extends NovaLocacao {
   id: string
   status: 'Ativo' | 'Vencendo em 7 dias' | 'Encerrado'
+  /** Anexos já gravados no PocketBase (nomes de arquivo). */
+  anexos?: string[]
 }
 
 interface Props {
@@ -47,7 +49,8 @@ interface Props {
   locacao: LocacaoEdicao | null
   clientes: string[]
   contratosModelo: ContratoModeloView[]
-  onSalvar: (dados: NovaLocacao, anexos: File[]) => void
+  /** Retorna promessa: o diálogo só fecha quando o banco confirma a gravação. */
+  onSalvar: (dados: NovaLocacao, anexos: File[]) => Promise<void> | void
   onFechar: () => void
 }
 
@@ -84,6 +87,9 @@ export default function FormLocacao({
   const [valorTexto, setValorTexto] = useState('')
   const [modeloId, setModeloId] = useState('')
   const [anexos, setAnexos] = useState<File[]>([])
+  const [salvando, setSalvando] = useState(false)
+  const anexosGravados = locacao?.anexos ?? []
+  const idLocacao = locacao?.id ?? ''
 
   useEffect(() => {
     if (!aberto) return
@@ -148,11 +154,24 @@ export default function FormLocacao({
     parseDataBR(form.dataFim).getTime() > parseDataBR(form.dataInicio).getTime() &&
     Number(valorTexto) > 0
 
-  const salvar = (e: React.FormEvent) => {
+  const salvar = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!valido) return
-    onSalvar({ ...form, cliente: form.cliente.trim(), valorMensal: Number(valorTexto) }, anexos)
-    onFechar()
+    if (!valido || salvando) return
+    setSalvando(true)
+    try {
+      // Fecha o diálogo SÓ depois de a gravação ser confirmada pelo banco;
+      // se falhar, o formulário permanece aberto e o erro é mostrado (toast
+      // exibido pelo provider/serviço — aqui só seguramos a rejeição).
+      await onSalvar(
+        { ...form, cliente: form.cliente.trim(), valorMensal: Number(valorTexto) },
+        anexos,
+      )
+      onFechar()
+    } catch {
+      // Erro já notificado ao usuário; mantém o formulário aberto.
+    } finally {
+      setSalvando(false)
+    }
   }
 
   return (
@@ -292,14 +311,38 @@ export default function FormLocacao({
                   ))}
                 </ul>
               )}
+              {isEdicao && anexosGravados.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  <p className="text-xs font-semibold text-slate-600">Anexos já gravados:</p>
+                  <ul className="space-y-0.5">
+                    {anexosGravados.map((nome) => (
+                      <li key={nome}>
+                        <a
+                          href={urlDeAnexo('locacoes', idLocacao, nome)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline break-all"
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          {nome}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onFechar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={!valido} className="bg-blue-600 hover:bg-blue-700">
-              {isEdicao ? 'Salvar alterações' : 'Cadastrar locação'}
+            <Button
+              type="submit"
+              disabled={!valido || salvando}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {salvando ? 'Salvando…' : isEdicao ? 'Salvar alterações' : 'Cadastrar locação'}
             </Button>
           </DialogFooter>
         </form>

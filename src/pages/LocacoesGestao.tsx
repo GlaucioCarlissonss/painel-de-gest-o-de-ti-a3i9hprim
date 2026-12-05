@@ -110,9 +110,10 @@ export default function LocacoesGestao() {
     setFormAberto(true)
   }
 
-  const salvar = (dados: Parameters<typeof cadastrarLocacao>[0], anexos: File[]) => {
-    if (editando) editarLocacao(editando.id, dados)
-    else cadastrarLocacao(dados, anexos)
+  const salvar = async (dados: Parameters<typeof cadastrarLocacao>[0], anexos: File[]) => {
+    // Aguarda o banco confirmar antes de fechar o formulário (erros ficam visíveis).
+    if (editando) await editarLocacao(editando.id, dados, anexos)
+    else await cadastrarLocacao(dados, anexos)
   }
 
   const confirmarRenovacao = () => {

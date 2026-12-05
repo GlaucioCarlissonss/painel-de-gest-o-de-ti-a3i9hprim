@@ -1,7 +1,7 @@
 // Painel de detalhe do chamado: timeline de atualizações (autor, data/hora,
 // descrição), ações de fluxo e designação manual de técnico (gestor).
 import { useState } from 'react'
-import { Trash2, UserCheck } from 'lucide-react'
+import { FileText, Paperclip, Trash2, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -15,6 +15,7 @@ import { Chamado, COLUNAS_KANBAN, StatusChamado } from '@/data/mockData'
 import { ROTULO_SLA, slaStatusDe, textoRestanteSLA } from '@/lib/regras'
 import { useAppData } from '@/state/AppDataContext'
 import { useAuth } from '@/state/AuthContext'
+import { urlDeAnexo } from '@/services/anexos'
 import {
   BadgePrioridade,
   BadgeStatusChamado,
@@ -62,6 +63,7 @@ export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar 
   const [tecnicoSel, setTecnicoSel] = useState<string>(chamado.tecnico ?? '')
   const idx = COLUNAS_KANBAN.indexOf(chamado.status)
   const sla = slaStatusDe(chamado)
+  const anexosGravados = chamado.anexos ?? []
   // Fase 3: designação manual é do gestor; técnico tem o botão "Assumir".
   const eGestor = usuario?.perfil === 'admin'
   const meuNome = usuario?.nomeVinculo ?? usuario?.nome ?? ''
@@ -92,6 +94,30 @@ export default function DetalheChamado({ chamado, onMover, onAtribuir, onFechar 
           )}
           {chamado.descricao && <p className="text-sm text-slate-700 mt-2">{chamado.descricao}</p>}
         </div>
+
+        {/* Anexos gravados (campo file `anexos` do PocketBase). */}
+        {anexosGravados.length > 0 && (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+              <Paperclip className="w-4 h-4 text-slate-500" aria-hidden /> Anexos
+            </h4>
+            <ul className="space-y-1">
+              {anexosGravados.map((nome) => (
+                <li key={nome}>
+                  <a
+                    href={urlDeAnexo('chamados', chamado.id, nome)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm text-blue-700 hover:underline break-all"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" aria-hidden />
+                    {nome}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <InfoBox titulo="Abertura" valor={dataHora(chamado.aberturaISO)} />

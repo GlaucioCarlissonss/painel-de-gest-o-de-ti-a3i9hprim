@@ -1,12 +1,17 @@
 // Autenticação: usuário logado (sessão PocketBase) e controle de acesso por
 // perfil. A sessão persiste sozinha — o SDK PocketBase guarda o token no
 // localStorage e restaura via pb.authStore.onChange no primeiro mount.
+// O provider também ESCUTA pb.authStore.onChange: quando qualquer gravação
+// falha com 401 e limpa o authStore (src/state/errosGravacao.ts), o usuário é
+// avisado "Sessão expirada — entre novamente" e volta ao login — nada finge
+// sucesso.
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   ReactNode,
 } from 'react'
@@ -68,6 +73,26 @@ async function resolverUsuario(): Promise<UsuarioLogado | null> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<UsuarioLogado | null>(null)
   const [verificando, setVerificando] = useState(true)
+
+  // Sessão caiu (401 → authStore.clear() em errosGravacao): avisa e desloga.
+  // O listener é registrado uma única vez; sem ele, o app continuava exibindo
+  // os dados locais como se nada tivesse acontecido.
+  const avisouSessao = useRef(false)
+  useEffect(() => {
+    return pb.authStore.onChange(() => {
+      if (pb.authStore.isValid) {
+        avisouSessao.current = false
+        return
+      }
+      setUsuario(null)
+      if (!avisouSessao.current) {
+        avisouSessao.current = true
+        import('sonner').then(({ toast }) => {
+          toast.error('Sessão expirada — entre novamente.')
+        })
+      }
+    })
+  }, [])
 
   useEffect(() => {
     let vivo = true

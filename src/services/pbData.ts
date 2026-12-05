@@ -25,6 +25,7 @@ import type {
   TituloPagar,
   TituloReceber,
 } from '@/data/gestaoData'
+import { nomesDeAnexos } from '@/services/anexos'
 
 /* ----------------------------- helpers internos ----------------------------- */
 
@@ -100,6 +101,8 @@ export function mapLocacao(rec: Record<string, unknown>): Locacao {
     dataFim: str(rec.dataFim),
     status: enumerar(rec.status, STATUS_LOCACAO, 'Ativo'),
     valorMensal: num(rec.valorMensal),
+    // Anexos gravados (campo file[]): preservados para links de download na UI.
+    anexos: nomesDeAnexos(rec.anexos),
   }
 }
 
@@ -123,6 +126,8 @@ export function mapChamado(rec: Record<string, unknown>): Chamado {
     tecnico: str(rec.tecnico) || undefined,
     timeline: mapTimeline(rec.timeline),
     abertoViaPortal: rec.abertoViaPortal === true,
+    // Anexos gravados (campo file[]): preservados para links de download na UI.
+    anexos: nomesDeAnexos(rec.anexos),
   }
 }
 

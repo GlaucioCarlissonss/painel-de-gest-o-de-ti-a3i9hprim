@@ -46,6 +46,7 @@ import { anexarAoForm } from '@/services/anexos'
 import { useRealtime } from '@/hooks/use-realtime'
 import { persistirChamado, statusPorVencimento, toRecord } from '@/state/appDataHelpers'
 import { useAutorLogado } from '@/state/usePapelAtual'
+import { limparSessaoExpirada } from '@/state/errosGravacao'
 
 export interface NovaLocacao {
   cliente: string
@@ -83,8 +84,8 @@ interface AppDataContexto {
   moverChamado: (id: string, novoStatus: StatusChamado) => void
   atribuirTecnico: (id: string, tecnicoNome: string) => void
   escalonarChamado: (id: string) => void
-  cadastrarLocacao: (dados: NovaLocacao, anexos?: File[]) => Locacao
-  editarLocacao: (id: string, dados: Partial<NovaLocacao>) => void
+  cadastrarLocacao: (dados: NovaLocacao, anexos?: File[]) => Promise<Locacao>
+  editarLocacao: (id: string, dados: Partial<NovaLocacao>, anexos?: File[]) => Promise<void>
   renovarLocacao: (id: string, novaDataFim: string) => void
   encerrarLocacao: (id: string) => void
 }
@@ -327,6 +328,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       }
       gravar()
         .then(() => {
+          // Sucesso só APÓS confirmação real do banco.
           toast.success(`Chamado ${numero} aberto.`, {
             description: anexos.length > 0 ? `${anexos.length} anexo(s) enviado(s).` : undefined,
           })
@@ -335,6 +337,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           console.error('Falha ao gravar chamado no banco:', e)
           setChamados((prev) => prev.filter((c) => c.id !== local.id))
           setErro('Não foi possível gravar o chamado no banco.')
+          // 401 → sessão limpa; o AuthContext avisa "Sessão expirada".
+          if (limparSessaoExpirada(e)) return
           toast.error('Não foi possível gravar o chamado no banco.', {
             description: 'Verifique a conexão e tente abrir novamente.',
           })
@@ -432,7 +436,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   /* -------------------------------- locações --------------------------------- */
 
   const cadastrarLocacao = useCallback(
-    (dados: NovaLocacao, anexos: File[] = []): Locacao => {
+    (dados: NovaLocacao, anexos: File[] = []): Promise<Locacao> => {
       const idLocal = `temp-${novoId('loc')}`
       const local: Locacao = {
         id: idLocal,
@@ -441,7 +445,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       }
       setLocacoes((prev) => [local, ...prev])
 
-      const gravar = async () => {
+      // Gravação REAL no banco; sucesso só depois da confirmação do PocketBase
+      // (o toast de sucesso nunca antecipa a resposta).
+      const gravar = async (): Promise<Locacao> => {
         let rec: Record<string, unknown>
         if (anexos.length > 0) {
           const form = new FormData()
@@ -457,47 +463,72 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         }
         const gravada = mapLocacao(rec)
         setLocacoes((prev) => prev.map((l) => (l.id === local.id ? gravada : l)))
+        return gravada
       }
-      gravar()
-        .then(() => {
+
+      return gravar()
+        .then((gravada) => {
           toast.success('Locação cadastrada.', {
             description: `${dados.cliente} · ${dados.equipamento}`,
           })
+          return gravada
         })
         .catch((e) => {
           console.error('Falha ao gravar locação no banco:', e)
+          // Remove a linha otimista — o banco NÃO tem o registro.
           setLocacoes((prev) => prev.filter((l) => l.id !== local.id))
           setErro('Não foi possível gravar a locação no banco.')
+          // 401 → sessão limpa; o AuthContext avisa "Sessão expirada".
+          if (limparSessaoExpirada(e)) throw e
           toast.error('Não foi possível gravar a locação no banco.', {
             description: 'Verifique a conexão e tente cadastrar novamente.',
           })
+          throw e
         })
-      return local
     },
     [novoId],
   )
 
-  const editarLocacao = useCallback((id: string, dados: Partial<NovaLocacao>) => {
-    setLocacoes((prev) =>
-      prev.map((l) => {
-        if (l.id !== id) return l
-        const atualizado = { ...l, ...dados }
-        return { ...atualizado, status: statusPorVencimento(atualizado) }
-      }),
-    )
-    pb.collection('locacoes')
-      .update(id, toRecord(dados))
-      .then(() => {
-        toast.success('Locação atualizada.')
-      })
-      .catch((e) => {
-        console.error('Falha ao editar locação no banco:', e)
-        setErro('Não foi possível atualizar a locação no banco.')
-        toast.error('Não foi possível atualizar a locação no banco.', {
-          description: 'A lista foi revertida? Tente salvar novamente.',
+  const editarLocacao = useCallback(
+    (id: string, dados: Partial<NovaLocacao>, anexos: File[] = []): Promise<void> => {
+      setLocacoes((prev) =>
+        prev.map((l) => {
+          if (l.id !== id) return l
+          const atualizado = { ...l, ...dados }
+          return { ...atualizado, status: statusPorVencimento(atualizado) }
+        }),
+      )
+      // Anexos vão via FormData (campo file `anexos`); sem anexos, JSON puro.
+      const enviar = async () => {
+        if (anexos.length === 0) {
+          return pb.collection('locacoes').update(id, toRecord(dados))
+        }
+        const form = new FormData()
+        for (const [campo, valor] of Object.entries(toRecord(dados))) {
+          form.append(campo, String(valor))
+        }
+        anexarAoForm(form, anexos)
+        return pb.collection('locacoes').update(id, form)
+      }
+      return enviar()
+        .then((rec) => {
+          // Estado local passa a refletir o que o banco confirmou (inclui anexos).
+          const gravada = mapLocacao(rec as unknown as Record<string, unknown>)
+          setLocacoes((prev) => prev.map((l) => (l.id === id ? { ...l, ...gravada } : l)))
+          toast.success('Locação atualizada.')
         })
-      })
-  }, [])
+        .catch((e) => {
+          console.error('Falha ao editar locação no banco:', e)
+          setErro('Não foi possível atualizar a locação no banco.')
+          if (limparSessaoExpirada(e)) return
+          toast.error('Não foi possível atualizar a locação no banco.', {
+            description: 'A lista foi revertida? Tente salvar novamente.',
+          })
+          throw e
+        })
+    },
+    [],
+  )
 
   const renovarLocacao = useCallback(
     (id: string, novaDataFim: string) => {
@@ -521,6 +552,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         .catch((e) => {
           console.error('Falha ao renovar locação no banco:', e)
           setErro('Não foi possível renovar a locação no banco.')
+          if (limparSessaoExpirada(e)) return
           toast.error('Não foi possível renovar a locação no banco.')
         })
     },
@@ -539,6 +571,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         console.error('Falha ao encerrar locação no banco:', e)
         setErro('Não foi possível encerrar a locação no banco.')
+        if (limparSessaoExpirada(e)) return
         toast.error('Não foi possível encerrar a locação no banco.')
       })
   }, [])

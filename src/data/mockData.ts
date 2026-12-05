@@ -20,6 +20,8 @@ export interface Locacao {
   dataFim: string
   status: StatusLocacao
   valorMensal: number // BRL
+  /** Anexos (pdf/jpg/png) gravados no campo file `anexos` do PocketBase. */
+  anexos?: string[]
 }
 
 export type TipoChamado =
@@ -69,6 +71,8 @@ export interface Chamado {
   timeline: EventoTimeline[]
   /** True quando o chamado foi aberto pelo cliente no Portal (Fase 8). */
   abertoViaPortal?: boolean
+  /** Anexos (pdf/jpg/png) gravados no campo file `anexos` do PocketBase. */
+  anexos?: string[]
 }
 
 export interface Tecnico {
