@@ -2,7 +2,7 @@
 // lista com status em tempo real (via AppDataContext), histórico de
 // interações/resoluções anteriores e acordeão com a timeline de cada chamado.
 import { useState } from 'react'
-import { History, MessageSquare, ChevronDown } from 'lucide-react'
+import { FileText, History, MessageSquare, Paperclip, ChevronDown } from 'lucide-react'
 import {
   Accordion,
   AccordionContent,
@@ -12,6 +12,7 @@ import {
 import { BadgePrioridade, BadgeSla, BadgeStatusChamado } from '@/components/badgesOperacao'
 import { textoRestanteSLA, slaStatusDe, tempoEspera } from '@/lib/regras'
 import type { Chamado } from '@/data/mockData'
+import { urlDeAnexo } from '@/services/anexos'
 
 const fmtData = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', {
@@ -156,6 +157,30 @@ export default function ListaChamadosPortal({
                   Aberto {tempoEspera(c.aberturaISO)} · último evento:{' '}
                   {fmtData(c.timeline[c.timeline.length - 1]?.dataHora ?? c.aberturaISO)}
                 </p>
+
+                {/* Anexos gravados no chamado (campo file `anexos`). */}
+                {(c.anexos ?? []).length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                      <Paperclip className="w-3.5 h-3.5" /> Anexos
+                    </p>
+                    <ul className="space-y-1">
+                      {(c.anexos ?? []).map((nome) => (
+                        <li key={nome}>
+                          <a
+                            href={urlDeAnexo('chamados', c.id, nome)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm text-blue-700 hover:underline break-all"
+                          >
+                            <FileText className="w-4 h-4 shrink-0" aria-hidden />
+                            {nome}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </AccordionContent>
             </AccordionItem>
           </Accordion>

@@ -1,8 +1,10 @@
 // Bot de abertura guiada de chamado no portal do cliente (Fase 8):
 // fluxo passo a passo — "Qual equipamento?" → "Qual o problema?" →
 // "Classificação automática aplicada" — reaproveitando as regras da Fase 6
-// (src/lib/regras.ts). Sem persistência real: cria o chamado na sessão.
-import { useMemo, useState } from 'react'
+// (src/lib/regras.ts). No passo do problema o cliente pode anexar fotos
+// (jpg/png) e documentos PDF; os arquivos vão no upload real do chamado
+// (FormData → campo file `anexos` do PocketBase, via abrirChamado).
+import { useId, useMemo, useState } from 'react'
 import { Bot, CheckCircle2, ChevronLeft, Paperclip, Send, Wand2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -60,6 +62,7 @@ export default function BotAberturaChamado({
   onEnviar,
 }: Props) {
   const { chamados, clientes } = useAppData()
+  const idAnexos = useId()
   const [passo, setPasso] = useState(0)
   const [equipamento, setEquipamento] = useState('')
   const [tipo, setTipo] = useState<TipoChamado>('Suporte N1')
@@ -120,6 +123,24 @@ export default function BotAberturaChamado({
     )
     fechar()
   }
+
+  // Mesma validação do formulário interno (FormNovoChamado): aceita jpg/png/pdf
+  // até 20 MB e rejeita o resto com toast — nada entra se o banco não aceita.
+  const receberAnexos = (lista: FileList | null) => {
+    if (!lista) return
+    const aceitos: File[] = []
+    for (const f of Array.from(lista)) {
+      const motivo = motivoRejeicao(f)
+      if (motivo) {
+        toast.error(motivo)
+        continue
+      }
+      aceitos.push(f)
+    }
+    setAnexos((prev) => [...prev, ...aceitos].slice(0, 10))
+  }
+
+  const removerAnexo = (indice: number) => setAnexos((prev) => prev.filter((_, i) => i !== indice))
 
   const podeAvancar =
     (passo === 0 && equipamento) ||
@@ -223,6 +244,49 @@ export default function BotAberturaChamado({
                 placeholder="Ex.: a impressora não liga e as etiquetas saem cortadas"
               />
             </div>
+            {/* Anexos reais (fotos e documentos) — mesmo mecanismo da central
+                interna: upload no campo file `anexos` ao gravar o chamado. */}
+            <div className="space-y-1.5">
+              <Label htmlFor={idAnexos}>Anexos (fotos ou PDF, máx. 20 MB cada)</Label>
+              <label
+                className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 transition-colors"
+                htmlFor={idAnexos}
+              >
+                <Paperclip className="w-4 h-4" aria-hidden />
+                <span>Adicionar print, foto ou documento</span>
+              </label>
+              <input
+                id={idAnexos}
+                type="file"
+                className="sr-only"
+                accept={ANEXOS_ACEITOS}
+                multiple
+                onChange={(e) => receberAnexos(e.target.files)}
+              />
+              <p className="text-[11px] text-slate-400">
+                Formatos aceitos: PDF, JPG e PNG · até 20 MB por arquivo · até 10 arquivos.
+              </p>
+              {anexos.length > 0 && (
+                <ul className="space-y-1">
+                  {anexos.map((f, i) => (
+                    <li
+                      key={`${f.name}-${i}`}
+                      className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600"
+                    >
+                      <span className="truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => removerAnexo(i)}
+                        className="text-slate-400 hover:text-red-600"
+                        aria-label={`Remover anexo ${f.name}`}
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {tipoProjeto && (
               <div className="space-y-1.5">
                 <Label htmlFor="bot-prazo">Prazo desejado</Label>
@@ -270,6 +334,14 @@ export default function BotAberturaChamado({
             <p className="text-xs text-slate-500">
               Ao confirmar, o chamado entra na Central de Chamados e na fila inteligente da equipe.
             </p>
+            {anexos.length > 0 && (
+              <p className="text-xs text-slate-600">
+                <Paperclip className="mr-1 inline w-3.5 h-3.5 -mt-0.5" aria-hidden />
+                {anexos.length} arquivo{anexos.length > 1 ? 's' : ''} anexo
+                {anexos.length > 1 ? 's' : ''} será{anexos.length > 1 ? 'ão' : ''} enviado
+                {anexos.length > 1 ? 's' : ''} com o chamado.
+              </p>
+            )}
           </div>
         )}
 
