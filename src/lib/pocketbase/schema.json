@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T03:14:09.378Z",
+  "generatedAt": "2026-12-05T12:37:38.650Z",
   "collections": [
     {
       "name": "users",
@@ -632,6 +632,32 @@
     },
     {
       "name": "contratos_modelo",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [],
+      "indexes": []
+    },
+    {
+      "name": "chaves_api",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [],
+      "indexes": []
+    },
+    {
+      "name": "log_api",
       "type": "base",
       "apiRules": {
         "list": null,

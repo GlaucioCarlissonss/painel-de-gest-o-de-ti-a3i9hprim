@@ -31,6 +31,22 @@ export default {
         display: ['SF Pro Display', 'Inter var', 'system-ui', 'sans-serif'],
       },
       colors: {
+        /* Paleta institucional IARX (logo oficial):
+           amarelo #E5C05B · azul claro #4A7EB5 · azul marinho #1E2A4A · vermelho #D42B2E */
+        iarx: {
+          amarelo: '#E5C05B',
+          'amarelo-claro': '#F5E6C4',
+          'amarelo-escuro': '#B8923A',
+          'azul-claro': '#4A7EB5',
+          'azul-claro-claro': '#7BA3D0',
+          'azul-claro-escuro': '#3A6390',
+          'azul-marinho': '#1E2A4A',
+          'azul-marinho-claro': '#2C3D6B',
+          'azul-marinho-escuro': '#141C33',
+          vermelho: '#D42B2E',
+          'vermelho-claro': '#E8696B',
+          'vermelho-escuro': '#A81F22',
+        },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
