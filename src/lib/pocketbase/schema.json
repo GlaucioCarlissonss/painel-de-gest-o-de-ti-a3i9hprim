@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T13:07:40.554Z",
+  "generatedAt": "2026-12-05T13:32:45.406Z",
   "collections": [
     {
       "name": "users",
@@ -731,6 +731,156 @@
         {
           "name": "resposta",
           "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "whatsapp_conversas",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "telefone",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "contato",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chamadoNumero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resolvida",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notas",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "naoLidas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimaMensagemISO",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "whatsapp_mensagens",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "conversaId",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "autor",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "texto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "evolutionId",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "criadoISO",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "faq",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "pergunta",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "resposta",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "palavrasChave",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "categoria",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ordem",
+          "type": "number",
           "required": false,
           "system": false
         }
