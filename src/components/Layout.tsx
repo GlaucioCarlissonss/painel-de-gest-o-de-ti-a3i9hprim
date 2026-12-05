@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Menu, X, LogOut, Bell, Search, Monitor, AlertTriangle, RefreshCw } from 'lucide-react'
+import BalaoSuporte from '@/components/BalaoSuporte'
 import { useAuth } from '@/state/AuthContext'
 import { useAppData } from '@/state/AppDataContext'
 import { toast } from 'sonner'
@@ -252,6 +253,9 @@ export default function Layout() {
           <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>
       </div>
+
+      {/* Balão flutuante de suporte rápido (FAQ) — todas as telas internas */}
+      <BalaoSuporte />
     </div>
   )
 }

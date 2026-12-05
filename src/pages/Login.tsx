@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/state/AuthContext'
 import { PERFIS, HOME_POR_PERFIL } from '@/lib/papeis'
 import LogoIarx from '@/components/LogoIarx'
+import FaqChat from '@/components/FaqChat'
 
 // Usuários de demonstração criados pela migração 1750000002 (seed idempotente).
 const DEMO = [
@@ -192,6 +193,14 @@ export default function Login() {
             <p className="text-[11px] text-slate-400 mt-3">
               Perfis: {PERFIS.map((p) => p.rotulo).join(' · ')}. Ambiente de demonstração.
             </p>
+          </section>
+
+          {/* Chat de dúvidas — responde antes mesmo do login (rota pública de FAQ) */}
+          <section aria-label="Chat de dúvidas frequentes" className="mt-8">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-iarx-azul-marinho mb-3">
+              Primeira vez? Pergunte ao assistente
+            </h2>
+            <FaqChat variante="painel" />
           </section>
         </div>
       </main>
