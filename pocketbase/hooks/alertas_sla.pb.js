@@ -196,25 +196,36 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
       console.log('alertas_sla: falha ao registrar (direto): ' + err)
     }
   }
-  function telefoneDoCliente(nomeCliente) {
-    // Resolve o telefone do cliente a partir do nome (campo texto do chamado).
-    const nome = String(nomeCliente || '').trim()
-    if (!nome) return null
+  function telefoneDoCliente(chamadoRec) {
+    // Resolve o telefone a partir do vínculo por ID (clienteId do chamado);
+    // fallback pelo nome para chamados antigos sem backfill.
     let cli = null
-    try {
-      cli = $app.findFirstRecordByData('clientes', 'nome', nome)
-    } catch (err) {
+    const idCli = String(chamadoRec.getString('clienteId') || '').trim()
+    if (idCli) {
       try {
-        const alvos = $app.findRecordsByFilter(
-          'clientes',
-          'nome ~ "' + nome.replace(/[^0-9A-Za-zÀ-ú .&\-'/()]/g, '') + '"',
-          '',
-          1,
-          0,
-        )
-        cli = alvos.length > 0 ? alvos[0] : null
-      } catch (err2) {
+        cli = $app.findRecordById('clientes', idCli)
+      } catch (err) {
         cli = null
+      }
+    }
+    if (!cli) {
+      const nome = String(chamadoRec.getString('cliente') || '').trim()
+      if (!nome) return null
+      try {
+        cli = $app.findFirstRecordByData('clientes', 'nome', nome)
+      } catch (err) {
+        try {
+          const alvos = $app.findRecordsByFilter(
+            'clientes',
+            'nome ~ "' + nome.replace(/[^0-9A-Za-zÀ-ú .&\-'/()]/g, '') + '"',
+            '',
+            1,
+            0,
+          )
+          cli = alvos.length > 0 ? alvos[0] : null
+        } catch (err2) {
+          cli = null
+        }
       }
     }
     if (!cli) return null
@@ -339,7 +350,7 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
     // Notificação ao CLIENTE do chamado vencido (tipo dedicado, dedup própria).
     // Independente dos destinatários internos; mesma janela e switch geral.
     if (vencido && notificaCliente) {
-      const numCli = telefoneDoCliente(ch.getString('cliente'))
+      const numCli = telefoneDoCliente(ch)
       if (numCli) {
         if (!jaEnviado(ch.id, 'cliente_vencido', numCli)) {
           const textoCli = mensagemDe(ch, 'cliente_vencido', '')

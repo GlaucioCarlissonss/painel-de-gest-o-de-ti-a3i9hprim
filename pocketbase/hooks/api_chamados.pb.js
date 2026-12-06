@@ -7,15 +7,20 @@
 // Auth:      header X-API-Key: <chave criada na tela /integracoes>
 // GET        /backend/v1/api/chamados                 → lista chamados
 //            ?status=Aberto&cliente=Acme&limite=50    → filtros opcionais
+//            ?clienteId={id}                          → filtro pelo vínculo por ID
 // GET        /backend/v1/api/chamados/{id}            → um chamado
 // POST       /backend/v1/api/chamados                 → cria chamado
 // PUT/PATCH  /backend/v1/api/chamados/{id}            → atualiza chamado
 // DELETE     /backend/v1/api/chamados/{id}            → exclui chamado
 //
-// Corpo (POST — obrigatório: cliente; opcionais: descricao, tipo, prioridade,
-// status, equipamento, tecnico, slaHoras):
-//   { "cliente": "Acme Ltda", "descricao": "Impressora parou", "prioridade": "Alta" }
-// Corpo (PUT — qualquer campo do chamado):
+// Corpo (POST — obrigatório: cliente OU clienteId; opcionais: descricao, tipo,
+// prioridade, status, equipamento, tecnico, slaHoras):
+//   { "clienteId": "abc123", "descricao": "Impressora parou" }   ← preferido
+//   { "cliente": "Acme Ltda", "descricao": "Impressora parou" }  ← compatível
+// Quando só vem o nome, o cliente é resolvido no cadastro `clientes` e gravado
+// também em clienteId (vínculo por ID). O campo `cliente` segue gravado por
+// compatibilidade (telas e hooks antigos o exibem).
+// Corpo (PUT — qualquer campo do chamado; cliente resolve para clienteId):
 //   { "status": "Resolvido", "tecnico": "Ana" }
 //
 // Respostas JSON padronizadas: { ok: true, ... } ou { ok: false, erro }.
@@ -46,18 +51,29 @@ routerAdd('GET', '/backend/v1/api/chamados', (e) => {
       console.log('log_api: falha ao registrar: ' + err)
     }
   }
-  const resumir = (rec) => ({
-    id: rec.id,
-    numero: rec.getString('numero'),
-    cliente: rec.getString('cliente'),
-    tipo: rec.getString('tipo'),
-    prioridade: rec.getString('prioridade'),
-    status: rec.getString('status'),
-    aberturaISO: rec.getString('aberturaISO'),
-    prazoISO: rec.getString('prazoISO'),
-    descricao: rec.getString('descricao'),
-    tecnico: rec.getString('tecnico'),
-  })
+  const resumir = (rec) => {
+    let clienteNome = rec.getString('cliente')
+    if (!clienteNome && rec.getString('clienteId')) {
+      try {
+        clienteNome = $app.findRecordById('clientes', rec.getString('clienteId')).getString('nome')
+      } catch (err) {
+        clienteNome = ''
+      }
+    }
+    return {
+      id: rec.id,
+      numero: rec.getString('numero'),
+      cliente: clienteNome,
+      clienteId: rec.getString('clienteId'),
+      tipo: rec.getString('tipo'),
+      prioridade: rec.getString('prioridade'),
+      status: rec.getString('status'),
+      aberturaISO: rec.getString('aberturaISO'),
+      prazoISO: rec.getString('prazoISO'),
+      descricao: rec.getString('descricao'),
+      tecnico: rec.getString('tecnico'),
+    }
+  }
 
   // valida X-API-Key
   const recebida = e.request.header.get('X-API-Key') || ''
@@ -99,6 +115,11 @@ routerAdd('GET', '/backend/v1/api/chamados', (e) => {
       params[qs] = v
     }
   }
+  const clienteIdFiltro = q.get('clienteId')
+  if (clienteIdFiltro) {
+    filtros.push('clienteId = {:clienteId}')
+    params.clienteId = clienteIdFiltro
+  }
   const limite = Math.min(Number(q.get('limite') || 50) || 50, 200)
   let encontrados
   try {
@@ -136,18 +157,29 @@ routerAdd('GET', '/backend/v1/api/chamados/{id}', (e) => {
       console.log('log_api: falha ao registrar: ' + err)
     }
   }
-  const resumir = (rec) => ({
-    id: rec.id,
-    numero: rec.getString('numero'),
-    cliente: rec.getString('cliente'),
-    tipo: rec.getString('tipo'),
-    prioridade: rec.getString('prioridade'),
-    status: rec.getString('status'),
-    aberturaISO: rec.getString('aberturaISO'),
-    prazoISO: rec.getString('prazoISO'),
-    descricao: rec.getString('descricao'),
-    tecnico: rec.getString('tecnico'),
-  })
+  const resumir = (rec) => {
+    let clienteNome = rec.getString('cliente')
+    if (!clienteNome && rec.getString('clienteId')) {
+      try {
+        clienteNome = $app.findRecordById('clientes', rec.getString('clienteId')).getString('nome')
+      } catch (err) {
+        clienteNome = ''
+      }
+    }
+    return {
+      id: rec.id,
+      numero: rec.getString('numero'),
+      cliente: clienteNome,
+      clienteId: rec.getString('clienteId'),
+      tipo: rec.getString('tipo'),
+      prioridade: rec.getString('prioridade'),
+      status: rec.getString('status'),
+      aberturaISO: rec.getString('aberturaISO'),
+      prazoISO: rec.getString('prazoISO'),
+      descricao: rec.getString('descricao'),
+      tecnico: rec.getString('tecnico'),
+    }
+  }
 
   const recebida = e.request.header.get('X-API-Key') || ''
   if (!recebida) return falhar(401, 'Informe o header X-API-Key.')
@@ -204,18 +236,29 @@ routerAdd('POST', '/backend/v1/api/chamados', (e) => {
       console.log('log_api: falha ao registrar: ' + err)
     }
   }
-  const resumir = (rec) => ({
-    id: rec.id,
-    numero: rec.getString('numero'),
-    cliente: rec.getString('cliente'),
-    tipo: rec.getString('tipo'),
-    prioridade: rec.getString('prioridade'),
-    status: rec.getString('status'),
-    aberturaISO: rec.getString('aberturaISO'),
-    prazoISO: rec.getString('prazoISO'),
-    descricao: rec.getString('descricao'),
-    tecnico: rec.getString('tecnico'),
-  })
+  const resumir = (rec) => {
+    let clienteNome = rec.getString('cliente')
+    if (!clienteNome && rec.getString('clienteId')) {
+      try {
+        clienteNome = $app.findRecordById('clientes', rec.getString('clienteId')).getString('nome')
+      } catch (err) {
+        clienteNome = ''
+      }
+    }
+    return {
+      id: rec.id,
+      numero: rec.getString('numero'),
+      cliente: clienteNome,
+      clienteId: rec.getString('clienteId'),
+      tipo: rec.getString('tipo'),
+      prioridade: rec.getString('prioridade'),
+      status: rec.getString('status'),
+      aberturaISO: rec.getString('aberturaISO'),
+      prazoISO: rec.getString('prazoISO'),
+      descricao: rec.getString('descricao'),
+      tecnico: rec.getString('tecnico'),
+    }
+  }
 
   const recebida = e.request.header.get('X-API-Key') || ''
   if (!recebida) return falhar(401, 'Informe o header X-API-Key.')
@@ -254,8 +297,31 @@ routerAdd('POST', '/backend/v1/api/chamados', (e) => {
   }
   const texto = (nome) =>
     typeof dados[nome] === 'string' && dados[nome].trim() ? dados[nome].trim() : ''
-  const cliente = texto('cliente')
-  if (!cliente) return falhar(400, "Campo obrigatório ausente: 'cliente'.")
+  const clienteNome = texto('cliente')
+  const clienteIdInformado = texto('clienteId')
+
+  // Resolve o vínculo por ID: preferência para clienteId explícito; senão
+  // resolve pelo nome no cadastro (compatibilidade com N8N e fluxos antigos).
+  let clienteId = ''
+  if (clienteIdInformado) {
+    try {
+      const c = $app.findRecordById('clientes', clienteIdInformado)
+      clienteId = c.id
+      if (!clienteNome) dados.cliente = c.getString('nome')
+    } catch (err) {
+      return falhar(400, 'clienteId informado não corresponde a nenhum cliente do cadastro.')
+    }
+  } else if (clienteNome) {
+    try {
+      const encontrados = $app.findRecordsByFilter('clientes', 'nome = {:n}', '', 1, 0, {
+        n: clienteNome,
+      })
+      if (encontrados.length > 0) clienteId = encontrados[0].id
+    } catch (err) {
+      clienteId = ''
+    }
+  }
+  if (!clienteId) return falhar(400, "Campo obrigatório ausente: 'cliente' ou 'clienteId'.")
 
   const agora = new Date()
   const slaHoras = Number(dados.slaHoras || 24) || 24
@@ -263,7 +329,8 @@ routerAdd('POST', '/backend/v1/api/chamados', (e) => {
   const prazoISO = new Date(agora.getTime() + slaHoras * 3600000).toISOString().slice(0, 19)
   const rec = new Record($app.findCollectionByNameOrId('chamados'))
   rec.set('numero', 'API-' + agora.getTime().toString(36).toUpperCase())
-  rec.set('cliente', cliente)
+  rec.set('cliente', clienteNome || dados.cliente)
+  rec.set('clienteId', clienteId)
   rec.set('equipamento', texto('equipamento'))
   rec.set('tipo', texto('tipo') || 'Suporte N1')
   rec.set('prioridade', texto('prioridade') || 'Média')
@@ -313,18 +380,29 @@ const atualizarHandler = (e) => {
       console.log('log_api: falha ao registrar: ' + err)
     }
   }
-  const resumir = (rec) => ({
-    id: rec.id,
-    numero: rec.getString('numero'),
-    cliente: rec.getString('cliente'),
-    tipo: rec.getString('tipo'),
-    prioridade: rec.getString('prioridade'),
-    status: rec.getString('status'),
-    aberturaISO: rec.getString('aberturaISO'),
-    prazoISO: rec.getString('prazoISO'),
-    descricao: rec.getString('descricao'),
-    tecnico: rec.getString('tecnico'),
-  })
+  const resumir = (rec) => {
+    let clienteNome = rec.getString('cliente')
+    if (!clienteNome && rec.getString('clienteId')) {
+      try {
+        clienteNome = $app.findRecordById('clientes', rec.getString('clienteId')).getString('nome')
+      } catch (err) {
+        clienteNome = ''
+      }
+    }
+    return {
+      id: rec.id,
+      numero: rec.getString('numero'),
+      cliente: clienteNome,
+      clienteId: rec.getString('clienteId'),
+      tipo: rec.getString('tipo'),
+      prioridade: rec.getString('prioridade'),
+      status: rec.getString('status'),
+      aberturaISO: rec.getString('aberturaISO'),
+      prazoISO: rec.getString('prazoISO'),
+      descricao: rec.getString('descricao'),
+      tecnico: rec.getString('tecnico'),
+    }
+  }
 
   const recebida = e.request.header.get('X-API-Key') || ''
   if (!recebida) return falhar(401, 'Informe o header X-API-Key.')
@@ -382,6 +460,31 @@ const atualizarHandler = (e) => {
     if (typeof dados[campo] === 'string' && dados[campo].trim()) {
       rec.set(campo, dados[campo].trim())
       alterou = true
+    }
+  }
+  // cliente/clienteId: reamarra o vínculo por ID quando vier clienteId
+  // explícito, ou resolve o nome informado contra o cadastro.
+  if (typeof dados.clienteId === 'string' && dados.clienteId.trim()) {
+    try {
+      const c = $app.findRecordById('clientes', dados.clienteId.trim())
+      rec.set('clienteId', c.id)
+      rec.set('cliente', c.getString('nome'))
+      alterou = true
+    } catch (err) {
+      return falhar(400, 'clienteId informado não corresponde a nenhum cliente do cadastro.')
+    }
+  } else if (typeof dados.cliente === 'string' && dados.cliente.trim()) {
+    try {
+      const encontrados = $app.findRecordsByFilter('clientes', 'nome = {:n}', '', 1, 0, {
+        n: dados.cliente.trim(),
+      })
+      if (encontrados.length > 0) {
+        rec.set('clienteId', encontrados[0].id)
+        rec.set('cliente', dados.cliente.trim())
+        alterou = true
+      }
+    } catch (err) {
+      // nome sem cadastro: mantém só o texto, sem vínculo por ID
     }
   }
   if (dados.slaHoras !== undefined) {

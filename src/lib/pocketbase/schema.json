@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T22:00:30.935Z",
+  "generatedAt": "2026-12-06T23:23:50.412Z",
   "collections": [
     {
       "name": "users",
@@ -459,6 +459,13 @@
           "type": "file",
           "required": false,
           "system": false
+        },
+        {
+          "name": "clienteId",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "clientes"
         }
       ],
       "indexes": []
