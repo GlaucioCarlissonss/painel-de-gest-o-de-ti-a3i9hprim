@@ -16,6 +16,7 @@ import {
   ArrowUpCircle,
   Plug,
   MessageCircle,
+  MonitorPlay,
 } from 'lucide-react'
 import { useAppData } from '@/state/AppDataContext'
 import { useAuth } from '@/state/AuthContext'
@@ -26,6 +27,8 @@ interface NavItemConfig {
   path: string
   label: string
   icon: React.ElementType
+  /** true = item visível apenas para o perfil admin. */
+  soAdmin?: boolean
 }
 
 const navItems: NavItemConfig[] = [
@@ -42,6 +45,8 @@ const navItems: NavItemConfig[] = [
   { path: '/financeiro/receber', label: 'Títulos a Receber', icon: ArrowUpCircle },
   { path: '/integracoes', label: 'Integrações (API)', icon: Plug },
   { path: '/whatsapp', label: 'WhatsApp', icon: MessageCircle },
+  // Somente admin: gerenciador dos Painéis de TV (rota protegida).
+  { path: '/admin/paineis-tv', label: 'Painéis de TV', icon: MonitorPlay, soAdmin: true },
 ]
 
 export default function SidebarNav({
@@ -62,7 +67,11 @@ export default function SidebarNav({
   // Fase 3: o perfil só vê os itens que pode acessar (cliente → portal,
   // técnico → chamados; admin vê tudo).
   const itens = navItems.filter(
-    (item) => usuario && item.path !== '/tv' && podeAcessar(usuario.perfil, item.path),
+    (item) =>
+      usuario &&
+      item.path !== '/tv' &&
+      !(item.soAdmin && usuario.perfil !== 'admin') &&
+      podeAcessar(usuario.perfil, item.path),
   )
   return (
     <nav className={`flex-1 px-3 ${py} space-y-1.5 overflow-y-auto`}>

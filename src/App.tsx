@@ -20,6 +20,7 @@ import { TitulosPagar, TitulosReceber } from './pages/TitulosFinanceiro'
 import Usuarios from './pages/Usuarios'
 import Integracoes from './pages/Integracoes'
 import WhatsAppAtendimento from './pages/WhatsAppAtendimento'
+import PaineisTvAdmin from './pages/PaineisTvAdmin'
 
 // ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
 // AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
@@ -150,6 +151,16 @@ const App = () => (
                   <ExigirLogin>
                     <ProtegerRota caminho="/whatsapp">
                       <WhatsAppAtendimento />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/admin/paineis-tv"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/admin/paineis-tv">
+                      <PaineisTvAdmin />
                     </ProtegerRota>
                   </ExigirLogin>
                 }

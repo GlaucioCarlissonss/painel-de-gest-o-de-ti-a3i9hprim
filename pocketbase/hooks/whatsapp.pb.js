@@ -495,12 +495,45 @@ routerAdd('POST', '/backend/v1/whatsapp/enviar', (e) => {
     } catch (_) {}
   }
   if (!instancia) {
-    return e.json(400, {
-      ok: false,
-      erro: 'instancia_obrigatoria',
-      mensagem:
-        'Informe a instância (ou um cliente com whatsapp_instancia). Nenhum envio é feito sem saber de qual número sai.',
-    })
+    // Sem instância pedida: descobre pela CONVERSA deste número. Não é fallback
+    // fixo — é resolução pelo dono do dado. Só aceita se for INEQUÍVOCO (uma
+    // única instância para o telefone); ambíguo = erro explícito.
+    var achadas = []
+    try {
+      achadas = $app.findRecordsByFilter(
+        'whatsapp_conversas',
+        'telefone = "' + numero.replace(/\D/g, '') + '"',
+        '',
+        10,
+        0,
+      )
+    } catch (_) {}
+    var distintas = {}
+    for (var ia = 0; ia < achadas.length; ia++) {
+      var iv = achadas[ia].getString('instancia')
+      if (iv) distintas[iv] = true
+    }
+    var nomes = Object.keys(distintas)
+    if (nomes.length === 1) {
+      instancia = nomes[0].replace(/[^A-Za-z0-9_-]/g, '')
+    } else if (nomes.length > 1) {
+      return e.json(400, {
+        ok: false,
+        erro: 'instancia_ambigua',
+        mensagem:
+          'Este número fala com mais de um WhatsApp (' +
+          nomes.join(', ') +
+          '). Escolha por qual enviar.',
+        opcoes: nomes,
+      })
+    } else {
+      return e.json(400, {
+        ok: false,
+        erro: 'instancia_obrigatoria',
+        mensagem:
+          'Este número ainda não tem conversa em nenhum WhatsApp: informe a instância de saída.',
+      })
+    }
   }
   // A instância tem de ter dono: cliente vinculado ou a própria do app.
   if (!clienteId) {
