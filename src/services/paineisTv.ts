@@ -148,6 +148,21 @@ export interface MetricasSlaTv {
   vencidos: number
   /** Média (resolvido − abertura) dos encerrados datados na timeline, em min. */
   tempoMedioResolucaoMin: number | null
+  /**
+   * Aditivo: SLA cumprido discriminado por tipo de chamado, ordenado do pior
+   * para o melhor (mesma régua de semáforo do global). Pode não existir em
+   * resposta de backend antigo — o slide cai no global quando ausente.
+   */
+  porTipo?: SlaPorTipoTv[]
+}
+
+/** SLA cumprido de um tipo de chamado (entrada de "metricasSla.porTipo"). */
+export interface SlaPorTipoTv {
+  tipo: string
+  slaPercentual: number
+  slaTotal: number
+  slaNoPrazo: number
+  slaSemaforo: 'ok' | 'atencao' | 'critico'
 }
 
 export interface ExibicaoTv {

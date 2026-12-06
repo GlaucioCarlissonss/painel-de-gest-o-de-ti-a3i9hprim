@@ -591,7 +591,9 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   let recs = []
   try {
     if (token === 'padrao') {
-      recs = $app.findRecordsByFilter('paineis_tv', 'ativo = true', '-created', 1, 0)
+      // Sem sort: paineis_tv não tem campo "created" (coleção criada sem
+      // autodate) e ordenar por ele dava 500 no /tv sem ?t=.
+      recs = $app.findRecordsByFilter('paineis_tv', 'ativo = true', '', 1, 0)
     } else {
       recs = $app.findRecordsByFilter('paineis_tv', 'token = {:token}', '', 1, 0, {
         token: token,
@@ -674,6 +676,9 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
     vencidos: 0,
     tempoMedioResolucaoMin: null,
   }
+  // SLA cumprido por TIPO de chamado (aditivo, campo "porTipo"): mesma régua do
+  // global; tipo sem encerrados → 100 e "ok". Ordenado do pior para o melhor.
+  const slaPorTipo = {}
   let somaTempoResolucaoMs = 0
   let qtdTempoResolucao = 0
 
@@ -710,6 +715,10 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
         if (!slaPorCliente[clienteCh]) slaPorCliente[clienteCh] = { total: 0, noPrazo: 0 }
         slaPorCliente[clienteCh].total++
         if (noPrazo) slaPorCliente[clienteCh].noPrazo++
+        const tipoCh = c.getString('tipo') || 'Sem tipo'
+        if (!slaPorTipo[tipoCh]) slaPorTipo[tipoCh] = { total: 0, noPrazo: 0 }
+        slaPorTipo[tipoCh].total++
+        if (noPrazo) slaPorTipo[tipoCh].noPrazo++
         // Acumula as métricas globais de SLA e o tempo médio de resolução.
         metricasSla.totalEncerrados++
         if (noPrazo) metricasSla.encerradosNoPrazo++
@@ -757,6 +766,24 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
           : 'critico'
   metricasSla.tempoMedioResolucaoMin =
     qtdTempoResolucao > 0 ? Math.round(somaTempoResolucaoMs / qtdTempoResolucao / 60000) : null
+  // SLA por tipo (campo aditivo "porTipo"): % por tipo de chamado com a mesma
+  // régua de semáforo do global, ordenado do pior para o melhor.
+  metricasSla.porTipo = Object.keys(slaPorTipo)
+    .map((tipo) => {
+      const total = slaPorTipo[tipo].total
+      const noPrazo = slaPorTipo[tipo].noPrazo
+      const percentual = total > 0 ? Math.round((noPrazo / total) * 100) : 100
+      const semaforo =
+        total === 0 ? 'ok' : percentual >= 90 ? 'ok' : percentual >= 70 ? 'atencao' : 'critico'
+      return {
+        tipo: tipo,
+        slaPercentual: percentual,
+        slaTotal: total,
+        slaNoPrazo: noPrazo,
+        slaSemaforo: semaforo,
+      }
+    })
+    .sort((a, b) => a.slaPercentual - b.slaPercentual)
 
   // Locações vencendo/vencidas em 7 dias (dataFim dd/mm/aaaa).
   try {

@@ -455,6 +455,46 @@ export function PainelTv() {
                   </p>
                 </div>
               </div>
+              {/* SLA por tipo de chamado (aditivo — backend antigo não traz e
+                  o slide mostra só o global). Pior para o melhor. */}
+              {m.porTipo && m.porTipo.length > 0 && (
+                <div className="min-h-0 flex-1">
+                  <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate-400">
+                    SLA por tipo de chamado
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                    {m.porTipo.slice(0, 12).map((t) => {
+                      const corTipo =
+                        t.slaSemaforo === 'critico'
+                          ? '#F87171'
+                          : t.slaSemaforo === 'atencao'
+                            ? '#FBBF24'
+                            : corCard('ok')
+                      return (
+                        <div
+                          key={t.tipo}
+                          className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+                          style={{ borderLeft: `3px solid ${corTipo}` }}
+                        >
+                          <p className="truncate text-sm font-semibold text-slate-200">{t.tipo}</p>
+                          <div className="mt-1 flex items-baseline justify-between gap-2">
+                            <p
+                              className="text-2xl font-bold tabular-nums"
+                              style={{ color: corTipo }}
+                            >
+                              {t.slaPercentual}
+                              <span className="text-xs font-semibold">%</span>
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              {t.slaNoPrazo}/{t.slaTotal} no prazo
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
               <p className="text-sm text-slate-400">
                 Semáforo: <span className="font-semibold text-iarx-verde">≥ 90%</span> ·{' '}
                 <span className="font-semibold text-iarx-amarelo">70–89%</span> ·{' '}
