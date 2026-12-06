@@ -25,6 +25,7 @@ import {
   type BlocoTv,
   type ChamadoRisco,
   type LocacaoAlerta,
+  type MetricasSlaTv,
 } from '@/services/paineisTv'
 import { corLegivelSobreFundo, hexParaRgba } from '@/lib/tvCores'
 import { cn } from '@/lib/utils'
@@ -73,6 +74,15 @@ function rotuloLocacao(l: LocacaoAlerta): string {
   if (l.diasRestantes < 0) return `Vencida há ${Math.abs(l.diasRestantes)}d`
   if (l.diasRestantes === 0) return 'Vence hoje'
   return `Vence em ${l.diasRestantes}d`
+}
+
+/** Tempo médio de resolução em texto legível (min → h). */
+function rotuloTempoMedio(min: number | null | undefined): string {
+  if (min == null) return '—'
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  const resto = min % 60
+  return resto ? `${h}h ${resto}min` : `${h}h`
 }
 
 /** Contador grande com rótulo (slide "Chamados por status"). */
@@ -382,6 +392,74 @@ export function PainelTv() {
                   ))}
                 </div>
               )}
+            </div>
+          )
+        }
+        case 'metricas_sla': {
+          const m: MetricasSlaTv | undefined = d?.metricasSla
+          if (!m) {
+            return (
+              <div className="flex h-full items-center text-slate-500">
+                Métricas de SLA indisponíveis (backend antigo — atualize a versão do servidor).
+              </div>
+            )
+          }
+          const temCor = usaPersonalizado
+          const corOk = temCor ? primariaLegivel : undefined
+          const corCard = (semaforo: string) =>
+            semaforo === 'critico'
+              ? '#F87171'
+              : semaforo === 'atencao'
+                ? '#FBBF24'
+                : (corOk ?? '#34D399')
+          return (
+            <div className="flex h-full flex-col gap-4">
+              {/* Destaque principal: % de SLA cumprido global */}
+              <div
+                className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center"
+                style={{ borderTop: `4px solid ${corCard(m.semaforo)}` }}
+              >
+                <p
+                  className="text-7xl font-bold leading-none tabular-nums"
+                  style={{ color: corCard(m.semaforo) }}
+                >
+                  {m.slaPercentual}
+                  <span className="text-3xl font-semibold">%</span>
+                </p>
+                <p className="mt-2 text-lg font-semibold text-slate-300">SLA cumprido global</p>
+                <p className="text-sm text-slate-400">
+                  {m.encerradosNoPrazo} de {m.totalEncerrados} chamado(s) encerrado(s) no prazo
+                  {m.totalEncerrados === 0 && ' — ainda sem histórico de encerrados'}
+                </p>
+              </div>
+              {/* Cartões de apoio: risco, vencidos e tempo médio */}
+              <div className="flex flex-wrap gap-4">
+                <CartaoContagem
+                  rotulo="Em risco"
+                  valor={m.emRisco}
+                  cor={m.emRisco > 0 ? '#FBBF24' : (corOk ?? '#34D399')}
+                />
+                <CartaoContagem
+                  rotulo="Vencidos"
+                  valor={m.vencidos}
+                  cor={m.vencidos > 0 ? '#F87171' : (corOk ?? '#34D399')}
+                />
+                <div className="flex-1">
+                  <CartaoContagem
+                    rotulo="Tempo médio de resolução"
+                    valor={m.tempoMedioResolucaoMin ?? 0}
+                    cor={temCor ? primariaLegivel : IARX.azulClaro}
+                  />
+                  <p className="mt-1 text-center text-sm text-slate-300">
+                    {rotuloTempoMedio(m.tempoMedioResolucaoMin)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-slate-400">
+                Semáforo: <span className="font-semibold text-iarx-verde">≥ 90%</span> ·{' '}
+                <span className="font-semibold text-iarx-amarelo">70–89%</span> ·{' '}
+                <span className="font-semibold text-iarx-vermelho-claro">&lt; 70%</span>
+              </p>
             </div>
           )
         }

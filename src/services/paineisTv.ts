@@ -9,6 +9,7 @@ import { fetchFiliais } from '@/services/pbData'
 export const BLOCOS_VALIDOS = [
   'atendimento',
   'sla',
+  'metricas_sla',
   'locacoes',
   'avisos',
   'financeiro',
@@ -20,6 +21,7 @@ export type BlocoTv = (typeof BLOCOS_VALIDOS)[number]
 export const ROTULO_BLOCO: Record<BlocoTv, string> = {
   atendimento: 'Chamados por status',
   sla: 'SLA em risco',
+  metricas_sla: 'Métricas de SLA',
   locacoes: 'Locações vencendo',
   avisos: 'Avisos',
   financeiro: 'Títulos abertos',
@@ -130,6 +132,24 @@ export interface TituloAberto {
   status: string
 }
 
+/** Métricas consolidadas de SLA (bloco "metricas_sla" na rota /exibir). */
+export interface MetricasSlaTv {
+  /** Chamados encerrados considerados no cálculo do SLA global. */
+  totalEncerrados: number
+  /** Desses, quantos foram resolvidos/fechados dentro do prazo. */
+  encerradosNoPrazo: number
+  /** % cumprido global (100 quando não há encerrados ainda). */
+  slaPercentual: number
+  /** Semáforo do bloco Filiais: >=90 ok, 70–89 atencao, <70 critico. */
+  semaforo: 'ok' | 'atencao' | 'critico'
+  /** Chamados abertos vencidos ou dentro da janela de risco (20% do SLA). */
+  emRisco: number
+  /** Chamados abertos com prazo estourado. */
+  vencidos: number
+  /** Média (resolvido − abertura) dos encerrados datados na timeline, em min. */
+  tempoMedioResolucaoMin: number | null
+}
+
 export interface ExibicaoTv {
   painel: {
     id: string
@@ -155,6 +175,8 @@ export interface ExibicaoTv {
   dados: {
     contagensPorStatus: Record<string, number>
     emRisco: ChamadoRisco[]
+    /** Aditivo: presente na resposta desde o bloco "metricas_sla". */
+    metricasSla?: MetricasSlaTv
     locacoesAlerta: LocacaoAlerta[]
     filiais: FilialTv[]
     titulosAbertos: TituloAberto[]

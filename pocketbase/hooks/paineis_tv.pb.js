@@ -164,7 +164,15 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
     }
   }
   const dados = camposDaRequisicao(e)
-  const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  const BLOCOS_VALIDOS = [
+    'atendimento',
+    'sla',
+    'metricas_sla',
+    'locacoes',
+    'avisos',
+    'financeiro',
+    'filiais',
+  ]
   // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
   function corHexValida(v) {
     return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim())
@@ -306,7 +314,15 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
     }
   }
   const dados = camposDaRequisicao(e)
-  const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  const BLOCOS_VALIDOS = [
+    'atendimento',
+    'sla',
+    'metricas_sla',
+    'locacoes',
+    'avisos',
+    'financeiro',
+    'filiais',
+  ]
   // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
   function textoDe(d, campo, maxLen) {
     const v = d[campo]
@@ -532,7 +548,15 @@ routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
 // rodapé) + os DADOS reais calculados dos blocos — nunca a lista de painéis.
 routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
-  const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  const BLOCOS_VALIDOS = [
+    'atendimento',
+    'sla',
+    'metricas_sla',
+    'locacoes',
+    'avisos',
+    'financeiro',
+    'filiais',
+  ]
   function listaSegura(r, campo) {
     try {
       const lista = JSON.parse(r.getString(campo) || '[]')
@@ -637,6 +661,21 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   const locacoesAlerta = []
   const titulosAbertos = []
   let filiais = []
+  // Métricas consolidadas de SLA (bloco "metricas_sla"): global de todos os
+  // chamados, semáforo igual ao do bloco Filiais (>=90 ok, 70–89 atencao, <70
+  // critico). tempoMedioResolucaoMin = média (resolvido − abertura) dos
+  // encerrados com evento de resolução/fechamento datado na timeline.
+  const metricasSla = {
+    totalEncerrados: 0,
+    encerradosNoPrazo: 0,
+    slaPercentual: 100,
+    semaforo: 'ok',
+    emRisco: 0,
+    vencidos: 0,
+    tempoMedioResolucaoMin: null,
+  }
+  let somaTempoResolucaoMs = 0
+  let qtdTempoResolucao = 0
 
   // Chamados: contagem por status + SLA em risco (limite 12 linhas por bloco) +
   // acumuladores por CLIENTE para o SLA por filial do bloco "Filiais".
@@ -671,6 +710,14 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
         if (!slaPorCliente[clienteCh]) slaPorCliente[clienteCh] = { total: 0, noPrazo: 0 }
         slaPorCliente[clienteCh].total++
         if (noPrazo) slaPorCliente[clienteCh].noPrazo++
+        // Acumula as métricas globais de SLA e o tempo médio de resolução.
+        metricasSla.totalEncerrados++
+        if (noPrazo) metricasSla.encerradosNoPrazo++
+        const aberturaMs = new Date(c.getString('aberturaISO') || '').getTime() || 0
+        if (aberturaMs > 0 && resolvidoMs > 0 && resolvidoMs >= aberturaMs) {
+          somaTempoResolucaoMs += resolvidoMs - aberturaMs
+          qtdTempoResolucao++
+        }
       } else {
         const prazo = c.getString('prazoISO') || ''
         const agoraMs = Date.now()
@@ -678,6 +725,8 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
         const slaHoras = c.getInt('slaHoras') || 24
         const janela = Math.max(slaHoras * 0.2, 2) * 3600000
         const estado = restante <= 0 ? 'vencido' : restante <= janela ? 'proximo' : 'dentro'
+        if (estado !== 'dentro') metricasSla.emRisco++
+        if (restante <= 0) metricasSla.vencidos++
         if (estado !== 'dentro' && emRisco.length < 12) {
           emRisco.push({
             numero: c.getString('numero'),
@@ -693,6 +742,21 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   } catch (errCh) {
     console.log('paineis_tv: falha ao ler chamados: ' + errCh)
   }
+  // Fecha as métricas globais (mesma régua do semáforo do bloco Filiais).
+  metricasSla.slaPercentual =
+    metricasSla.totalEncerrados > 0
+      ? Math.round((metricasSla.encerradosNoPrazo / metricasSla.totalEncerrados) * 100)
+      : 100
+  metricasSla.semaforo =
+    metricasSla.totalEncerrados === 0
+      ? 'ok'
+      : metricasSla.slaPercentual >= 90
+        ? 'ok'
+        : metricasSla.slaPercentual >= 70
+          ? 'atencao'
+          : 'critico'
+  metricasSla.tempoMedioResolucaoMin =
+    qtdTempoResolucao > 0 ? Math.round(somaTempoResolucaoMs / qtdTempoResolucao / 60000) : null
 
   // Locações vencendo/vencidas em 7 dias (dataFim dd/mm/aaaa).
   try {
@@ -800,6 +864,7 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
     dados: {
       contagensPorStatus: contagensPorStatus,
       emRisco: emRisco,
+      metricasSla: metricasSla,
       locacoesAlerta: locacoesAlerta,
       filiais: filiais,
       titulosAbertos: titulosAbertos,
