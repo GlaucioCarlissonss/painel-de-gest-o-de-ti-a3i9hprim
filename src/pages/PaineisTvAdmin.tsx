@@ -15,6 +15,8 @@ import {
   Loader2,
   RefreshCw,
   Tv,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -47,30 +49,101 @@ import {
   editarPainel,
   excluirPainel,
   regenerarToken,
+  listarFiliaisDisponiveis,
   BLOCOS_VALIDOS,
   ROTULO_BLOCO,
   type PainelTv,
   type BlocoTv,
+  type SlideTv,
 } from '@/services/paineisTv'
 import { cn } from '@/lib/utils'
 
 const INTERVALOS = [10, 15, 30, 60] as const
+const TEMPO_MIN = 5
+const TEMPO_MAX = 600
+const TEMPO_PADRAO = 15
+
+/** Linha editável do carrossel: um slide por bloco, com tempo próprio. */
+interface LinhaSlide {
+  bloco: BlocoTv
+  ativo: boolean
+  tempoSegundos: number
+  filiaisSelecionadas: string[]
+}
 
 interface FormPainel {
   nome: string
   filial: string
-  blocos: BlocoTv[]
+  slides: LinhaSlide[]
   intervaloSegundos: number
   ativo: boolean
   avisos: string
   rodape: string
 }
 
+/** Limita o tempo de um slide ao intervalo aceito (5–600 s). */
+function limitarTempo(valor: number): number {
+  if (!Number.isFinite(valor)) return TEMPO_PADRAO
+  return Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, Math.round(valor)))
+}
+
+/** Slides padrão para um painel novo (todos os blocos, tempo global). */
+function slidesPadrao(intervalo: number): LinhaSlide[] {
+  return BLOCOS_VALIDOS.map((b) => ({
+    bloco: b,
+    ativo: true,
+    tempoSegundos: intervalo,
+    filiaisSelecionadas: [],
+  }))
+}
+
+/** Monta as linhas do editor a partir do painel (novo ou antigo). */
+function slidesDePainel(p: PainelTv, intervalo: number): LinhaSlide[] {
+  if (p.slides?.length) {
+    const porBloco = new Map(p.slides.map((s) => [s.bloco, s]))
+    // Lista TODOS os blocos para poder reativar os desligados.
+    return BLOCOS_VALIDOS.map((b) => {
+      const s = porBloco.get(b)
+      return {
+        bloco: b,
+        ativo: s?.ativo ?? false,
+        tempoSegundos: s?.tempoSegundos || intervalo,
+        filiaisSelecionadas: s?.filiaisSelecionadas ?? [],
+      }
+    })
+  }
+  // Painel antigo (só "blocos" + intervalo global): um slide por bloco salvo.
+  const antigos = p.blocos?.length ? p.blocos : BLOCOS_VALIDOS
+  return BLOCOS_VALIDOS.map((b) => ({
+    bloco: b,
+    ativo: antigos.includes(b),
+    tempoSegundos: intervalo,
+    filiaisSelecionadas: [],
+  }))
+}
+
+/** Resumo do carrossel para o cartão do painel na listagem. */
+function resumoSlides(p: PainelTv): string {
+  const slides = p.slides?.length
+    ? p.slides.filter((s) => s.ativo)
+    : (p.blocos ?? []).map(
+        (b): SlideTv => ({
+          bloco: b,
+          filiaisSelecionadas: [],
+          tempoSegundos: p.intervaloSegundos,
+          ordem: 0,
+          ativo: true,
+        }),
+      )
+  if (!slides.length) return '—'
+  return slides.map((s) => `${ROTULO_BLOCO[s.bloco]} ${s.tempoSegundos}s`).join(' → ')
+}
+
 const FORM_VAZIO: FormPainel = {
   nome: '',
   filial: '',
-  blocos: ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais'],
-  intervaloSegundos: 15,
+  slides: slidesPadrao(TEMPO_PADRAO),
+  intervaloSegundos: TEMPO_PADRAO,
   ativo: true,
   avisos: '',
   rodape: 'Service Desk IARX · Gestão à Vista',
@@ -84,6 +157,8 @@ function urlDeExibicao(token: string): string {
 export default function PaineisTvAdmin() {
   const navigate = useNavigate()
   const { toast } = useToast()
+  // Nomes de filiais disponíveis para o seletor de "filas" do slide de filiais.
+  const [filiaisDisponiveis, setFiliaisDisponiveis] = useState<string[]>([])
   const [paineis, setPaineis] = useState<PainelTv[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
@@ -112,6 +187,11 @@ export default function PaineisTvAdmin() {
     carregar()
   }, [carregar])
 
+  useEffect(() => {
+    // Carrega a lista de filiais (filas) uma vez, para o seletor do slide.
+    void listarFiliaisDisponiveis().then(setFiliaisDisponiveis)
+  }, [])
+
   const abrirNovo = () => {
     setEditandoId(null)
     setForm(FORM_VAZIO)
@@ -123,7 +203,7 @@ export default function PaineisTvAdmin() {
     setForm({
       nome: p.nome,
       filial: p.filial ?? '',
-      blocos: p.blocos?.length ? p.blocos : FORM_VAZIO.blocos,
+      slides: slidesDePainel(p, p.intervaloSegundos || TEMPO_PADRAO),
       intervaloSegundos: INTERVALOS.includes(p.intervaloSegundos as (typeof INTERVALOS)[number])
         ? p.intervaloSegundos
         : 15,
@@ -139,17 +219,26 @@ export default function PaineisTvAdmin() {
       toast({ title: 'Informe o nome do painel.', variant: 'destructive' })
       return
     }
-    if (form.blocos.length === 0) {
-      toast({ title: 'Selecione ao menos um bloco para exibir.', variant: 'destructive' })
+    const ativos = form.slides.filter((s) => s.ativo)
+    if (ativos.length === 0) {
+      toast({ title: 'Ative ao menos um slide do carrossel.', variant: 'destructive' })
       return
     }
     setSalvando(true)
     try {
+      // Payload do carrossel: ordem = ordem da lista; tempo em segundos por slide.
+      const slides: SlideTv[] = form.slides.map((s, i) => ({
+        bloco: s.bloco,
+        filiaisSelecionadas: s.filiaisSelecionadas,
+        tempoSegundos: limitarTempo(s.tempoSegundos),
+        ordem: i,
+        ativo: s.ativo,
+      }))
       if (editandoId) {
-        await editarPainel(editandoId, form)
+        await editarPainel(editandoId, { ...form, slides })
         toast({ title: 'Painel atualizado!' })
       } else {
-        await criarPainel(form)
+        await criarPainel({ ...form, slides })
         toast({ title: 'Painel criado! Copie a URL de exibição para a TV.' })
       }
       setDialogAberto(false)
@@ -164,22 +253,45 @@ export default function PaineisTvAdmin() {
     }
   }
 
-  const alternarBloco = (b: BlocoTv, marcado: boolean) => {
+  const alternarSlide = (b: BlocoTv, marcado: boolean) => {
     setForm((f) => ({
       ...f,
-      blocos: marcado ? [...f.blocos, b] : f.blocos.filter((x) => x !== b),
+      slides: f.slides.map((s) => (s.bloco === b ? { ...s, ativo: marcado } : s)),
     }))
   }
 
-  const moverBloco = (b: BlocoTv, direcao: -1 | 1) => {
+  const moverSlide = (b: BlocoTv, direcao: -1 | 1) => {
     setForm((f) => {
-      const idx = f.blocos.indexOf(b)
+      const lista = [...f.slides]
+      const idx = lista.findIndex((s) => s.bloco === b)
       const alvo = idx + direcao
-      if (idx < 0 || alvo < 0 || alvo >= f.blocos.length) return f
-      const nova = [...f.blocos]
-      ;[nova[idx], nova[alvo]] = [nova[alvo], nova[idx]]
-      return { ...f, blocos: nova }
+      if (idx < 0 || alvo < 0 || alvo >= lista.length) return f
+      ;[lista[idx], lista[alvo]] = [lista[alvo], lista[idx]]
+      return { ...f, slides: lista }
     })
+  }
+
+  const definirTempo = (b: BlocoTv, segundos: number) => {
+    setForm((f) => ({
+      ...f,
+      slides: f.slides.map((s) => (s.bloco === b ? { ...s, tempoSegundos: segundos } : s)),
+    }))
+  }
+
+  const alternarFilialDoSlide = (b: BlocoTv, nome: string, marcado: boolean) => {
+    setForm((f) => ({
+      ...f,
+      slides: f.slides.map((s) =>
+        s.bloco === b
+          ? {
+              ...s,
+              filiaisSelecionadas: marcado
+                ? [...s.filiaisSelecionadas, nome]
+                : s.filiaisSelecionadas.filter((x) => x !== nome),
+            }
+          : s,
+      ),
+    }))
   }
 
   const copiarUrl = async (p: PainelTv) => {
@@ -295,9 +407,7 @@ export default function PaineisTvAdmin() {
                       )}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Blocos:{' '}
-                      {p.blocos?.length ? p.blocos.map((b) => ROTULO_BLOCO[b]).join(' → ') : '—'} ·
-                      Rotação: {p.intervaloSegundos}s
+                      Carrossel: {resumoSlides(p)} · Padrão: {p.intervaloSegundos}s
                     </p>
                     <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
                       /tv?t={p.token}
@@ -348,12 +458,12 @@ export default function PaineisTvAdmin() {
 
       {/* Diálogo criar/editar */}
       <Dialog open={dialogAberto} onOpenChange={setDialogAberto}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editandoId ? 'Editar painel' : 'Novo painel de TV'}</DialogTitle>
             <DialogDescription>
-              Defina o nome, os blocos exibidos (e a ordem), o intervalo de rotação, os avisos e o
-              rodapé. A URL de exibição é gerada automaticamente.
+              Monte o carrossel: escolha quais blocos entram, a ordem e o tempo de exibição de cada
+              slide. A URL de exibição é gerada automaticamente.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -380,49 +490,102 @@ export default function PaineisTvAdmin() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Blocos exibidos (a ordem marcada define a exibição)</Label>
+              <Label>Carrossel (ordem = exibição na TV)</Label>
               <div className="space-y-1.5 rounded-md border p-2">
-                {BLOCOS_VALIDOS.map((b) => {
-                  const idx = form.blocos.indexOf(b)
-                  const presente = idx >= 0
+                {form.slides.map((s) => {
+                  const idx = form.slides.findIndex((x) => x.bloco === s.bloco)
+                  const ehFiliais = s.bloco === 'filiais'
                   return (
-                    <div key={b} className="flex items-center gap-2">
-                      <Checkbox
-                        id={`bloco-${b}`}
-                        checked={presente}
-                        onCheckedChange={(v) => alternarBloco(b, v === true)}
-                      />
-                      <Label
-                        htmlFor={`bloco-${b}`}
-                        className={cn('flex-1 cursor-pointer text-sm', !presente && 'opacity-60')}
-                      >
-                        {ROTULO_BLOCO[b]}
-                      </Label>
-                      {presente && (
-                        <span className="flex items-center gap-0.5">
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7"
-                            aria-label={`Subir bloco ${ROTULO_BLOCO[b]}`}
-                            disabled={idx === 0}
-                            onClick={() => moverBloco(b, -1)}
+                    <div key={s.bloco} className="rounded-md border bg-muted/20 p-2">
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          id={`bloco-${s.bloco}`}
+                          checked={s.ativo}
+                          onCheckedChange={(v) => alternarSlide(s.bloco, v === true)}
+                        />
+                        <Label
+                          htmlFor={`bloco-${s.bloco}`}
+                          className={cn('flex-1 cursor-pointer text-sm', !s.ativo && 'opacity-60')}
+                        >
+                          {ROTULO_BLOCO[s.bloco]}
+                        </Label>
+                        {s.ativo && (
+                          <span className="flex items-center gap-0.5">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              aria-label={`Subir slide ${ROTULO_BLOCO[s.bloco]}`}
+                              disabled={idx === 0}
+                              onClick={() => moverSlide(s.bloco, -1)}
+                            >
+                              <ChevronUp className="h-4 w-4" aria-hidden />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              aria-label={`Descer slide ${ROTULO_BLOCO[s.bloco]}`}
+                              disabled={idx === form.slides.length - 1}
+                              onClick={() => moverSlide(s.bloco, 1)}
+                            >
+                              <ChevronDown className="h-4 w-4" aria-hidden />
+                            </Button>
+                          </span>
+                        )}
+                      </div>
+                      {s.ativo && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
+                          <Label
+                            htmlFor={`tempo-${s.bloco}`}
+                            className="text-xs text-muted-foreground"
                           >
-                            ↑
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7"
-                            aria-label={`Descer bloco ${ROTULO_BLOCO[b]}`}
-                            disabled={idx === form.blocos.length - 1}
-                            onClick={() => moverBloco(b, 1)}
-                          >
-                            ↓
-                          </Button>
-                        </span>
+                            Tempo:
+                          </Label>
+                          <Input
+                            id={`tempo-${s.bloco}`}
+                            type="number"
+                            inputMode="numeric"
+                            min={TEMPO_MIN}
+                            max={TEMPO_MAX}
+                            value={s.tempoSegundos}
+                            onChange={(e) => definirTempo(s.bloco, Number(e.target.value))}
+                            className="h-8 w-24"
+                          />
+                          <span className="text-xs text-muted-foreground">segundos</span>
+                        </div>
+                      )}
+                      {s.ativo && ehFiliais && (
+                        <div className="mt-2 space-y-1.5 border-t pt-2">
+                          <p className="text-xs text-muted-foreground">
+                            Filiais exibidas (ninguém marcado = todas):
+                          </p>
+                          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                            {filiaisDisponiveis.map((nome) => (
+                              <label
+                                key={nome}
+                                htmlFor={`filial-${s.bloco}-${nome}`}
+                                className="flex cursor-pointer items-center gap-2 text-sm"
+                              >
+                                <Checkbox
+                                  id={`filial-${s.bloco}-${nome}`}
+                                  checked={s.filiaisSelecionadas.includes(nome)}
+                                  onCheckedChange={(v) =>
+                                    alternarFilialDoSlide(s.bloco, nome, v === true)
+                                  }
+                                />
+                                {nome}
+                              </label>
+                            ))}
+                          </div>
+                          {filiaisDisponiveis.length === 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              Nenhuma filial cadastrada — todas as cadastradas aparecerão na TV.
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   )
@@ -430,7 +593,7 @@ export default function PaineisTvAdmin() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="painel-intervalo">Intervalo de rotação</Label>
+              <Label htmlFor="painel-intervalo">Tempo padrão (slides sem tempo próprio)</Label>
               <select
                 id="painel-intervalo"
                 value={form.intervaloSegundos}

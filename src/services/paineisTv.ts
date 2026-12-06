@@ -3,6 +3,7 @@
 // cairia no próprio host do app e daria 404). Regras de acesso ficam no hook:
 // rotas admin exigem perfil admin logado; a rota de exibição é pública por token.
 import pb from '@/lib/pocketbase/client'
+import { fetchFiliais } from '@/services/pbData'
 
 /** Blocos válidos que o hook aceita (ordem = ordem de exibição na TV). */
 export const BLOCOS_VALIDOS = [
@@ -25,11 +26,27 @@ export const ROTULO_BLOCO: Record<BlocoTv, string> = {
   filiais: 'Filiais',
 }
 
+/** Um slide do carrossel (formato BI Bitrix24) configurado pelo admin. */
+export interface SlideTv {
+  /** Bloco exibido no slide. */
+  bloco: BlocoTv
+  /** Filiais marcadas para o slide (só do bloco "filiais"); vazio = todas. */
+  filiaisSelecionadas: string[]
+  /** Tempo de exibição do slide em segundos (default = intervalo global). */
+  tempoSegundos: number
+  /** Posição no carrossel (0-based; derivado da ordem da lista ao salvar). */
+  ordem: number
+  /** Slide entra ou não na exibição. */
+  ativo: boolean
+}
+
 export interface PainelTv {
   id: string
   nome: string
   filial: string
   blocos: BlocoTv[]
+  /** Carrossel configurado (vazio em painéis antigos = deriva de blocos). */
+  slides?: SlideTv[]
   intervaloSegundos: number
   ativo: boolean
   token: string
@@ -42,7 +59,9 @@ export interface PainelTv {
 export interface PainelTvEntrada {
   nome: string
   filial?: string
-  blocos: BlocoTv[]
+  blocos?: BlocoTv[]
+  /** Carrossel de slides (quando enviado, substitui o do painel). */
+  slides?: SlideTv[]
   intervaloSegundos: number
   ativo: boolean
   avisos?: string
@@ -97,6 +116,9 @@ export interface ExibicaoTv {
     nome: string
     filial: string
     blocos: BlocoTv[]
+    slides?: SlideTv[]
+    /** Carrossel efetivo já resolvido pelo backend (ordem/tempo/filiais). */
+    carrossel?: { bloco: BlocoTv; tempoSegundos: number; filiaisSelecionadas: string[] }[]
     intervaloSegundos: number
     ativo: boolean
     avisos: string
@@ -109,6 +131,16 @@ export interface ExibicaoTv {
     filiais: FilialTv[]
     titulosAbertos: TituloAberto[]
     geradoEm: string
+  }
+}
+
+/** Lista de nomes de filiais disponíveis para o seletor de filas dos slides. */
+export async function listarFiliaisDisponiveis(): Promise<string[]> {
+  try {
+    const filiais = await fetchFiliais()
+    return filiais.map((f) => f.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  } catch {
+    return []
   }
 }
 

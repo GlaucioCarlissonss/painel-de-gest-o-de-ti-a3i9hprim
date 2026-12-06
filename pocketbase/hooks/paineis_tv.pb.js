@@ -25,6 +25,12 @@
 // lê-se com e.requestInfo().body (e.request.body é ReadCloser, não função).
 // As rotas de GESTÃO consultam também as coleções de dados para a prévia
 // (contadores por status, SLA em risco, locações vencendo, titulos e filiais).
+//
+// Carrossel (formato BI Bitrix24): além de "blocos" + "intervaloSegundos"
+// (fallback/compatibilidade), o painel pode ter "slides" — lista de
+// { bloco, filiaisSelecionadas[], tempoSegundos, ordem, ativo }. Cada slide
+// tem tempo próprio; slide sem tempo usa o intervalo global. Painel sem
+// "slides" deriva o carrossel de "blocos" (um slide por bloco).
 
 routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
   const a = e.auth
@@ -43,19 +49,12 @@ routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
   }
   const paineis = []
   for (const rec of recs) {
-    const rawBlocos = rec.getString('blocos') || '[]'
-    let blocos = []
-    try {
-      const p = JSON.parse(rawBlocos)
-      if (Array.isArray(p)) blocos = p
-    } catch (eParse) {
-      blocos = []
-    }
     paineis.push({
       id: rec.id,
       nome: rec.getString('nome'),
       filial: rec.getString('filial'),
-      blocos: blocos,
+      blocos: listaSegura(rec, 'blocos'),
+      slides: lerSlides(rec),
       intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
       ativo: rec.getBool('ativo'),
       token: rec.getString('token'),
@@ -94,11 +93,13 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
   const rodape = typeof dados.rodape === 'string' ? dados.rodape.slice(0, 300) : ''
   const intervalo =
     [10, 15, 30, 60].indexOf(dados.intervaloSegundos) !== -1 ? dados.intervaloSegundos : 15
+  const slides = slidesValidos(dados.slides, intervalo)
 
   const rec = new Record($app.findCollectionByNameOrId('paineis_tv'))
   rec.set('nome', nome)
   rec.set('filial', filial)
   rec.set('blocos', JSON.stringify(blocos))
+  rec.set('slides', JSON.stringify(slides))
   rec.set('intervaloSegundos', intervalo)
   rec.set('ativo', dados.ativo !== false)
   rec.set('avisos', avisos)
@@ -118,6 +119,7 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
       nome: rec.getString('nome'),
       filial: rec.getString('filial'),
       blocos: blocos,
+      slides: slides,
       intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
       ativo: rec.getBool('ativo'),
       token: rec.getString('token'),
@@ -164,19 +166,16 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
   if (typeof dados.ativo === 'boolean') rec.set('ativo', dados.ativo)
   if (typeof dados.avisos === 'string') rec.set('avisos', dados.avisos.slice(0, 2000))
   if (typeof dados.rodape === 'string') rec.set('rodape', dados.rodape.slice(0, 300))
+  if (dados.slides !== undefined)
+    rec.set(
+      'slides',
+      JSON.stringify(slidesValidos(dados.slides, rec.getInt('intervaloSegundos') || 15)),
+    )
   try {
     $app.save(rec)
   } catch (err) {
     e.json(400, { ok: false, erro: 'Falha ao atualizar o painel: ' + err })
     return
-  }
-  const rawBlocos = rec.getString('blocos') || '[]'
-  let blocos = []
-  try {
-    const p = JSON.parse(rawBlocos)
-    if (Array.isArray(p)) blocos = p
-  } catch (eParse) {
-    blocos = []
   }
   e.json(200, {
     ok: true,
@@ -184,7 +183,8 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
       id: rec.id,
       nome: rec.getString('nome'),
       filial: rec.getString('filial'),
-      blocos: blocos,
+      blocos: listaSegura(rec, 'blocos'),
+      slides: lerSlides(rec),
       intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
       ativo: rec.getBool('ativo'),
       token: rec.getString('token'),
@@ -243,21 +243,14 @@ routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
     e.json(400, { ok: false, erro: 'Falha ao regenerar o token: ' + err })
     return
   }
-  const rawBlocos = rec.getString('blocos') || '[]'
-  let blocos = []
-  try {
-    const p = JSON.parse(rawBlocos)
-    if (Array.isArray(p)) blocos = p
-  } catch (eParse) {
-    blocos = []
-  }
   e.json(200, {
     ok: true,
     painel: {
       id: rec.id,
       nome: rec.getString('nome'),
       filial: rec.getString('filial'),
-      blocos: blocos,
+      blocos: listaSegura(rec, 'blocos'),
+      slides: lerSlides(rec),
       intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
       ativo: rec.getBool('ativo'),
       token: rec.getString('token'),
@@ -304,13 +297,44 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   } catch (errSave) {
     console.log('paineis_tv: falha ao carimbar ultimoAcesso: ' + errSave)
   }
-  const rawBlocos = rec.getString('blocos') || '[]'
-  let blocos = []
-  try {
-    const p = JSON.parse(rawBlocos)
-    if (Array.isArray(p)) blocos = p
-  } catch (eParse) {
-    blocos = []
+  const blocos = listaSegura(rec, 'blocos')
+  const slides = lerSlides(rec)
+
+  // Carrossel efetivo da exibição: com "slides" usa a lista configurada
+  // (ordem + tempo por slide + filiais selecionadas); sem "slides" deriva um
+  // slide por bloco ativo com o intervalo global (painéis antigos, compatível).
+  const intervaloGlobal = rec.getInt('intervaloSegundos') || 15
+  let carrossel = []
+  if (slides.length > 0) {
+    for (const s of slides) {
+      if (!s || !s.ativo) continue
+      if (BLOCOS_VALIDOS.indexOf(s.bloco) === -1) continue
+      carrossel.push({
+        bloco: s.bloco,
+        tempoSegundos: s.tempoSegundos || intervaloGlobal,
+        filiaisSelecionadas: Array.isArray(s.filiaisSelecionadas) ? s.filiaisSelecionadas : [],
+      })
+    }
+  } else {
+    for (const b of blocos) {
+      if (BLOCOS_VALIDOS.indexOf(b) === -1) continue
+      carrossel.push({ bloco: b, tempoSegundos: intervaloGlobal, filiaisSelecionadas: [] })
+    }
+  }
+  // Sem bloco configurado nenhum, cai no carrossel completo padrão.
+  if (carrossel.length === 0) {
+    for (const b of BLOCOS_VALIDOS)
+      carrossel.push({ bloco: b, tempoSegundos: intervaloGlobal, filiaisSelecionadas: [] })
+  }
+  // Conjunto de filiais selecionadas (todas as juntas dos slides com escolha);
+  // vazio = mostra todas (compatibilidade com painéis antigos).
+  const filiaisEscolhidas = []
+  for (const s of carrossel) {
+    if (s.bloco === 'filiais' && s.filiaisSelecionadas && s.filiaisSelecionadas.length > 0) {
+      for (const nomeF of s.filiaisSelecionadas) {
+        if (filiaisEscolhidas.indexOf(nomeF) === -1) filiaisEscolhidas.push(nomeF)
+      }
+    }
   }
 
   // Dados reais das coleções (leitura pública via token; mesmas regras do app).
@@ -440,6 +464,11 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
     console.log('paineis_tv: falha ao ler filiais: ' + errFi)
     filiais = []
   }
+  // Filtro de "filas": com filiais marcadas no slide do carrossel, só elas
+  // entram na exibição (nome exato da filial; lista vazia = todas).
+  if (filiaisEscolhidas.length > 0) {
+    filiais = filiais.filter((f) => filiaisEscolhidas.indexOf(f.nome) !== -1)
+  }
 
   // Títulos em aberto/vencidos (bloco financeiro opcional do painel).
   try {
@@ -465,6 +494,8 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
       nome: rec.getString('nome'),
       filial: rec.getString('filial'),
       blocos: blocos,
+      slides: slides,
+      carrossel: carrossel,
       intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
       ativo: rec.getBool('ativo'),
       avisos: rec.getString('avisos'),

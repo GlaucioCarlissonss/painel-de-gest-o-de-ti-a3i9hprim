@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T01:49:16.626Z",
+  "generatedAt": "2026-12-06T02:28:21.726Z",
   "collections": [
     {
       "name": "users",
@@ -969,6 +969,12 @@
         {
           "name": "ultimoAcesso",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "slides",
+          "type": "json",
           "required": false,
           "system": false
         }

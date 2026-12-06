@@ -1,11 +1,20 @@
 // Painel de Gestão à Vista (Painel TV) — tela pública /tv, sem login.
-// Padrão do projeto de referência STI.IARX: tela cheia em fundo escuro com
-// identidade IARX, relógio ao vivo e blocos que autorrotam a cada 15s com
-// barra de progresso. Os dados vêm SEMPRE da rota pública por token
-// GET /backend/v1/paineis-tv/exibir/{token} (backend já calcula tudo) —
-// nada de useAppData autenticado aqui.
+// Formato carrossel do BI do Bitrix24: cada bloco ativo ocupa a TELA INTEIRA
+// (um slide por vez), com transição suave, barra de progresso com o tempo
+// configurado por slide no gerenciador admin, relógio ao vivo e refresh dos
+// dados a cada 45s sem recarregar. Os dados vêm SEMPRE da rota pública por
+// token GET /backend/v1/paineis-tv/exibir/{token} — nada de useAppData aqui.
+// Compatibilidade: painéis antigos sem "slides" usam "blocos" + intervalo
+// global como padrão (o serviço já normaliza).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MonitorPlay, RadioTower, AlertTriangle, RefreshCw } from 'lucide-react'
+import {
+  MonitorPlay,
+  RadioTower,
+  AlertTriangle,
+  RefreshCw,
+  ChevronUp,
+  ChevronDown,
+} from 'lucide-react'
 import { BarrasIarx, IARX } from '@/components/LogoIarx'
 import {
   exibirPainel,
@@ -21,8 +30,8 @@ import { cn } from '@/lib/utils'
 const TOKEN_PADRAO = 'padrao'
 /** Intervalo de re-busca dos dados (mantém a TV fresca sem recarregar a página). */
 const MS_REBUSCA = 45_000
-/** Duração da animação da barra de progresso de rotação de cada bloco. */
-const DURACAO_BARRA = 15
+/** Tempo de exibição padrão de um slide, quando nem o slide nem o painel definem. */
+const TEMPO_PADRAO_SLIDE = 15
 
 const CORES_STATUS: Record<string, string> = {
   Aberto: IARX.amarelo,
@@ -63,61 +72,7 @@ function rotuloLocacao(l: LocacaoAlerta): string {
   return `Vence em ${l.diasRestantes}d`
 }
 
-/** Um bloco que autorrota: mostra um item por vez, com barra de progresso. */
-function BlocoRotativo<T>({
-  itens,
-  intervalo,
-  render,
-  vazio,
-}: {
-  itens: T[]
-  intervalo: number
-  render: (item: T, indice: number, total: number) => React.ReactNode
-  vazio: string
-}) {
-  const [indice, setIndice] = useState(0)
-  const total = itens.length
-
-  useEffect(() => {
-    setIndice(0)
-  }, [itens])
-
-  useEffect(() => {
-    if (total <= 1) return
-    const t = window.setInterval(() => setIndice((i) => (i + 1) % total), intervalo * 1000)
-    return () => window.clearInterval(t)
-  }, [total, intervalo])
-
-  if (total === 0) {
-    return (
-      <div className="flex h-full items-center justify-center text-slate-500">
-        <span className="text-sm">{vazio}</span>
-      </div>
-    )
-  }
-  const atual = Math.min(indice, total - 1)
-  return (
-    <div className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 flex flex-col justify-center">
-        {render(itens[atual], atual, total)}
-      </div>
-      {total > 1 && (
-        <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            key={`${atual}-${total}`}
-            className="h-full rounded-full bg-iarx-amarelo motion-reduce:animate-none"
-            style={{
-              width: total > 1 ? '100%' : '0%',
-              animation: `tv-progress ${intervalo}s linear forwards`,
-            }}
-          />
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Contador grande com rótulo (bloco "Chamados por status"). */
+/** Contador grande com rótulo (slide "Chamados por status"). */
 function CartaoContagem({ rotulo, valor, cor }: { rotulo: string; valor: number; cor: string }) {
   return (
     <div
@@ -139,6 +94,7 @@ export function PainelTv() {
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [agora, setAgora] = useState(() => new Date())
+  const [indice, setIndice] = useState(0)
   const tokenUrl = useMemo(() => {
     const p = new URLSearchParams(window.location.search).get('t')
     return p && p.trim() ? p.trim() : TOKEN_PADRAO
@@ -173,11 +129,38 @@ export function PainelTv() {
   }, [tokenUrl])
 
   const painel = dados?.painel
-  const blocosAtivos = useMemo(() => painel?.blocos ?? [], [painel])
-  const intervalo =
-    painel?.intervaloSegundos && painel.intervaloSegundos >= 5
-      ? painel.intervaloSegundos
-      : DURACAO_BARRA
+  // Slides ativos na ordem definida no gerenciador (normalizados no serviço:
+  // painéis antigos viram um slide por bloco salvo, com o intervalo global).
+  const slides = useMemo(() => painel?.slides ?? [], [painel])
+  const slideAtual = slides[indice]
+
+  const tempoDoSlide = (bloco: BlocoTv): number => {
+    const s = painel?.slides.find((x) => x.bloco === bloco)
+    return s?.tempoSegundos && s.tempoSegundos >= 5 ? s.tempoSegundos : TEMPO_PADRAO_SLIDE
+  }
+
+  const tempoSlideAtual = slideAtual ? tempoDoSlide(slideAtual.bloco) : TEMPO_PADRAO_SLIDE
+
+  // Avança o carrossel no tempo do slide atual (cada slide com o seu tempo).
+  useEffect(() => {
+    if (slides.length <= 1) return
+    const t = window.setTimeout(
+      () => {
+        setIndice((i) => {
+          if (i >= slides.length - 1) return 0
+          return i + 1
+        })
+      },
+      Math.max(tempoSlideAtual, 5) * 1000,
+    )
+    return () => window.clearTimeout(t)
+  }, [indice, slides.length, tempoSlideAtual])
+
+  // Mantém o índice válido se a configuração mudar (ex.: refresh de dados).
+  useEffect(() => {
+    if (indice >= slides.length) setIndice(0)
+  }, [indice, slides.length])
+
   const d = dados?.dados
 
   const corpoBloco = useCallback(
@@ -188,13 +171,13 @@ export function PainelTv() {
           const total = entradas.reduce((s, [, v]) => s + v, 0)
           return (
             <div className="h-full">
-              <p className="mb-3 text-sm text-slate-400">
+              <p className="mb-3 text-lg text-slate-400">
                 Total de <span className="font-bold text-white">{total}</span> chamado(s) na fila
               </p>
               {entradas.length === 0 ? (
                 <p className="text-slate-500">Nenhum chamado aberto no momento. 🎉</p>
               ) : (
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-4">
                   {entradas.map(([st, v]) => (
                     <CartaoContagem
                       key={st}
@@ -208,100 +191,118 @@ export function PainelTv() {
             </div>
           )
         }
-        case 'sla':
+        case 'sla': {
+          const emRisco = d?.emRisco ?? []
           return (
-            <BlocoRotativo
-              itens={d?.emRisco ?? []}
-              intervalo={intervalo}
-              vazio="Nenhum chamado em risco de SLA. Tudo dentro do prazo! ✔"
-              render={(c) => (
-                <div className="flex h-full flex-col justify-center">
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-5xl font-bold tabular-nums text-white">#{c.numero}</span>
-                    <span
-                      className={cn(
-                        'rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide',
-                        c.estado === 'vencido'
-                          ? 'bg-iarx-vermelho/20 text-iarx-vermelho-claro'
-                          : 'bg-iarx-amarelo/20 text-iarx-amarelo',
-                      )}
-                    >
-                      {c.prioridade}
-                    </span>
+            <div className="flex h-full flex-col">
+              <div className="min-h-0 flex-1">
+                {emRisco.length === 0 ? (
+                  <div className="flex h-full items-center text-slate-500">
+                    Nenhum chamado em risco de SLA. Tudo dentro do prazo! ✔
                   </div>
-                  <p className="mt-2 text-2xl font-semibold text-slate-100">{c.cliente}</p>
-                  <p className="mt-1 text-lg text-slate-400">{c.tipo}</p>
-                  <p
-                    className={cn(
-                      'mt-3 text-xl font-bold',
-                      c.estado === 'vencido' ? 'text-iarx-vermelho-claro' : 'text-iarx-amarelo',
-                    )}
-                  >
-                    {rotuloEstadoRisco(c)}
-                  </p>
-                  <p className="mt-2 text-xs text-slate-500">
-                    Item {(d?.emRisco.findIndex((x) => x.numero === c.numero) ?? 0) + 1} de{' '}
-                    {d?.emRisco.length ?? 0}
-                  </p>
-                </div>
-              )}
-            />
+                ) : (
+                  <div className="grid h-full grid-cols-1 content-start gap-3 md:grid-cols-2">
+                    {emRisco.slice(0, 6).map((c) => (
+                      <div
+                        key={c.numero}
+                        className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+                      >
+                        <div className="flex items-baseline gap-3">
+                          <span className="text-3xl font-bold tabular-nums text-white">
+                            #{c.numero}
+                          </span>
+                          <span
+                            className={cn(
+                              'rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wide',
+                              c.estado === 'vencido'
+                                ? 'bg-iarx-vermelho/20 text-iarx-vermelho-claro'
+                                : 'bg-iarx-amarelo/20 text-iarx-amarelo',
+                            )}
+                          >
+                            {c.prioridade}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xl font-semibold text-slate-100">{c.cliente}</p>
+                        <p className="text-base text-slate-400">{c.tipo}</p>
+                        <p
+                          className={cn(
+                            'mt-1 text-lg font-bold',
+                            c.estado === 'vencido'
+                              ? 'text-iarx-vermelho-claro'
+                              : 'text-iarx-amarelo',
+                          )}
+                        >
+                          {rotuloEstadoRisco(c)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           )
-        case 'locacoes':
+        }
+        case 'locacoes': {
+          const locacoes = d?.locacoesAlerta ?? []
           return (
-            <BlocoRotativo
-              itens={d?.locacoesAlerta ?? []}
-              intervalo={intervalo}
-              vazio="Nenhuma locação vencendo nos próximos 7 dias."
-              render={(l) => (
-                <div className="flex h-full flex-col justify-center">
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-4xl font-bold text-white">{l.cliente}</span>
-                    <span className="rounded-full bg-iarx-azul-claro/20 px-3 py-1 text-xs font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
-                      {l.status}
-                    </span>
+            <div className="flex h-full flex-col">
+              <div className="min-h-0 flex-1">
+                {locacoes.length === 0 ? (
+                  <div className="flex h-full items-center text-slate-500">
+                    Nenhuma locação vencendo nos próximos 7 dias.
                   </div>
-                  <p className="mt-2 text-2xl font-semibold text-iarx-amarelo">{l.equipamento}</p>
-                  <p className="mt-1 text-lg text-slate-400">Devolução: {l.dataFim}</p>
-                  <p
-                    className={cn(
-                      'mt-3 text-xl font-bold',
-                      l.diasRestantes < 0 ? 'text-iarx-vermelho-claro' : 'text-iarx-amarelo',
-                    )}
-                  >
-                    {rotuloLocacao(l)}
-                  </p>
-                  <p className="mt-2 text-xs text-slate-500">
-                    Item {(d?.locacoesAlerta.findIndex((x) => x.cliente === l.cliente) ?? 0) + 1} de{' '}
-                    {d?.locacoesAlerta.length ?? 0}
-                  </p>
-                </div>
-              )}
-            />
+                ) : (
+                  <div className="grid h-full grid-cols-1 content-start gap-3 md:grid-cols-2">
+                    {locacoes.slice(0, 6).map((l) => (
+                      <div
+                        key={`${l.cliente}-${l.equipamento}`}
+                        className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+                      >
+                        <div className="flex items-baseline gap-3">
+                          <span className="text-2xl font-bold text-white">{l.cliente}</span>
+                          <span className="rounded-full bg-iarx-azul-claro/20 px-3 py-0.5 text-xs font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
+                            {l.status}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xl font-semibold text-iarx-amarelo">
+                          {l.equipamento}
+                        </p>
+                        <p className="text-base text-slate-400">Devolução: {l.dataFim}</p>
+                        <p
+                          className={cn(
+                            'mt-1 text-lg font-bold',
+                            l.diasRestantes < 0 ? 'text-iarx-vermelho-claro' : 'text-iarx-amarelo',
+                          )}
+                        >
+                          {rotuloLocacao(l)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           )
+        }
         case 'avisos': {
           const listaAvisos = (painel?.avisos ?? '')
             .split('\n')
             .map((a) => a.trim())
             .filter(Boolean)
-          if (listaAvisos.length === 0)
-            return <p className="text-slate-500">Nenhum aviso cadastrado para este painel.</p>
           return (
-            <BlocoRotativo
-              itens={listaAvisos}
-              intervalo={intervalo}
-              vazio=""
-              render={(a, i, t) => (
-                <div className="flex h-full flex-col justify-center">
-                  <p className="whitespace-pre-wrap break-words text-3xl font-semibold leading-snug text-white">
-                    {a}
-                  </p>
-                  <p className="mt-2 text-xs text-slate-500">
-                    Aviso {i + 1} de {t}
-                  </p>
-                </div>
+            <div className="flex h-full flex-col justify-center gap-6">
+              {listaAvisos.length === 0 && (
+                <p className="text-slate-500">Nenhum aviso cadastrado para este painel.</p>
               )}
-            />
+              {listaAvisos.map((a, i) => (
+                <p
+                  key={i}
+                  className="whitespace-pre-wrap break-words text-4xl font-semibold leading-snug text-white"
+                >
+                  {a}
+                </p>
+              ))}
+            </div>
           )
         }
         case 'financeiro': {
@@ -310,25 +311,27 @@ export function PainelTv() {
           const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
           return (
             <div className="h-full">
-              <p className="mb-3 text-sm text-slate-400">
+              <p className="mb-3 text-lg text-slate-400">
                 <span className="font-bold text-white">{titulos.length}</span> título(s) em aberto ·{' '}
                 <span className="font-bold text-iarx-amarelo">{fmtBRL.format(totalValor)}</span>
               </p>
               {titulos.length === 0 ? (
                 <p className="text-slate-500">Nenhum título em aberto.</p>
               ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {titulos.slice(0, 6).map((t, i) => (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                  {titulos.slice(0, 9).map((t, i) => (
                     <div
                       key={`${t.descricao}-${i}`}
-                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3"
                     >
-                      <p className="truncate text-sm font-semibold text-slate-100">{t.descricao}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="truncate text-base font-semibold text-slate-100">
+                        {t.descricao}
+                      </p>
+                      <p className="text-sm text-slate-400">
                         {t.tipo === 'pagar' ? 'A pagar' : 'A receber'} · {t.parte} · venc.{' '}
                         {t.vencimento}
                       </p>
-                      <p className="text-sm font-bold tabular-nums text-iarx-amarelo">
+                      <p className="text-lg font-bold tabular-nums text-iarx-amarelo">
                         {fmtBRL.format(t.valor)}
                       </p>
                     </div>
@@ -342,7 +345,7 @@ export function PainelTv() {
           const filiais = [...(d?.filiais ?? [])].sort((a, b) => a.slaPercentual - b.slaPercentual)
           return (
             <div className="h-full">
-              <p className="mb-3 text-sm text-slate-400">
+              <p className="mb-3 text-lg text-slate-400">
                 SLA cumprido por filial (chamados encerrados no prazo) ·{' '}
                 <span className="font-semibold text-slate-300">
                   <span className="text-iarx-verde">≥ 90%</span> ·{' '}
@@ -353,17 +356,17 @@ export function PainelTv() {
               {filiais.length === 0 ? (
                 <p className="text-slate-500">Nenhuma filial cadastrada.</p>
               ) : (
-                <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                   {filiais.slice(0, 9).map((f) => (
                     <div
                       key={f.nome}
-                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-100">{f.nome}</p>
+                        <p className="truncate text-base font-semibold text-slate-100">{f.nome}</p>
                         <p
                           className={cn(
-                            'shrink-0 text-3xl font-bold tabular-nums',
+                            'shrink-0 text-4xl font-bold tabular-nums',
                             f.slaSemaforo === 'ok' && 'text-iarx-verde',
                             f.slaSemaforo === 'atencao' && 'text-iarx-amarelo',
                             f.slaSemaforo === 'critico' && 'text-iarx-vermelho-claro',
@@ -373,10 +376,10 @@ export function PainelTv() {
                           <span className="text-sm font-semibold">%</span>
                         </p>
                       </div>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-sm text-slate-400">
                         {f.cidade} · {f.estado}
                       </p>
-                      <p className="text-xs text-slate-300">
+                      <p className="text-sm text-slate-300">
                         {f.chamadosAbertos} chamado(s) aberto(s) ·{' '}
                         <span className="font-semibold text-iarx-azul-claro-claro">{f.status}</span>
                       </p>
@@ -389,7 +392,7 @@ export function PainelTv() {
         }
       }
     },
-    [d, painel, intervalo],
+    [d, painel],
   )
 
   if (erro) {
@@ -423,11 +426,11 @@ export function PainelTv() {
 
   return (
     <div
-      className="flex min-h-dvh flex-col bg-[#0B1220] text-slate-100"
+      className="flex h-dvh flex-col bg-[#0B1220] text-slate-100"
       style={{ colorScheme: 'dark' }}
     >
       {/* Cabeçalho: identidade IARX + relógio ao vivo + data por extenso */}
-      <header className="flex items-center justify-between border-b border-white/10 px-8 py-4">
+      <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-8 py-4">
         <div className="flex items-center gap-3">
           <BarrasIarx className="h-10 w-10" />
           <div className="leading-tight">
@@ -451,41 +454,90 @@ export function PainelTv() {
         </div>
       </header>
 
-      {/* Grade de blocos ativos (ordem definida no gerenciador admin) */}
-      <main
-        className={cn(
-          'grid min-h-0 flex-1 gap-4 p-4',
-          blocosAtivos.length <= 2 ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2',
-        )}
-        aria-live="polite"
-      >
-        {blocosAtivos.map((b) => (
-          <section
-            key={b}
-            className="flex min-h-[240px] flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 shadow-lg"
-            aria-label={ROTULO_BLOCO[b]}
-          >
-            <div className="mb-3 flex items-center gap-2">
-              <RadioTower className="h-4 w-4 text-iarx-azul-claro-claro" aria-hidden />
-              <h2 className="text-lg font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
-                {ROTULO_BLOCO[b]}
-              </h2>
-            </div>
-            <div className="min-h-0 flex-1">{corpoBloco(b)}</div>
-          </section>
-        ))}
-        {blocosAtivos.length === 0 && (
-          <div className="col-span-full flex flex-col items-center justify-center gap-3 py-20 text-center">
+      {/* Slide atual em TELA CHEIA (formato carrossel do BI do Bitrix) */}
+      <main className="relative min-h-0 flex-1" aria-live="polite">
+        {slides.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <MonitorPlay className="h-12 w-12 text-slate-600" aria-hidden />
             <p className="text-slate-400">
-              Este painel não tem blocos ativos. Configure-o em /admin/paineis-tv.
+              Este painel não tem slides ativos. Configure-o em /admin/paineis-tv.
             </p>
+          </div>
+        ) : (
+          <section
+            key={`${slideAtual!.bloco}-${indice}`}
+            className="animate-tv-slide flex h-full flex-col p-6"
+            aria-label={ROTULO_BLOCO[slideAtual!.bloco]}
+          >
+            <div className="mb-4 flex items-center gap-2">
+              <RadioTower className="h-6 w-6 text-iarx-azul-claro-claro" aria-hidden />
+              <h2 className="text-2xl font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
+                {ROTULO_BLOCO[slideAtual!.bloco]}
+              </h2>
+            </div>
+            <div className="min-h-0 flex-1">{corpoBloco(slideAtual!.bloco)}</div>
+          </section>
+        )}
+
+        {/* Setas de navegação manual (opcional, discretas; a TV também autoavança) */}
+        {slides.length > 1 && (
+          <div className="absolute inset-y-0 right-3 flex flex-col items-center justify-center gap-2 opacity-40 transition-opacity hover:opacity-100">
+            <button
+              type="button"
+              aria-label="Slide anterior"
+              onClick={() => setIndice((i) => (i - 1 + slides.length) % slides.length)}
+              className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-iarx-amarelo"
+            >
+              <ChevronUp className="h-5 w-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label="Próximo slide"
+              onClick={() => setIndice((i) => (i + 1) % slides.length)}
+              className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-iarx-amarelo"
+            >
+              <ChevronDown className="h-5 w-5" aria-hidden />
+            </button>
           </div>
         )}
       </main>
 
+      {/* Barra de progresso do slide atual + pontos de posição do carrossel */}
+      {slides.length > 0 && (
+        <div className="shrink-0 border-t border-white/10 px-8 py-3">
+          <div className="mx-auto flex max-w-6xl items-center gap-4">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+              <div
+                key={`${indice}-${tempoSlideAtual}`}
+                className="h-full rounded-full bg-iarx-amarelo"
+                style={{ animation: `tv-progress ${tempoSlideAtual}s linear forwards` }}
+              />
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5" role="tablist" aria-label="Slides">
+              {slides.map((s, i) => (
+                <button
+                  key={s.bloco}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === indice}
+                  aria-label={`Ir para slide ${ROTULO_BLOCO[s.bloco]}`}
+                  onClick={() => setIndice(i)}
+                  className={cn(
+                    'h-2.5 rounded-full transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-iarx-amarelo',
+                    i === indice ? 'w-6 bg-iarx-amarelo' : 'w-2.5 bg-white/20 hover:bg-white/40',
+                  )}
+                />
+              ))}
+            </div>
+            <p className="shrink-0 text-xs tabular-nums text-slate-500">
+              {indice + 1}/{slides.length} · {tempoSlideAtual}s
+            </p>
+          </div>
+        </div>
+      )}
+
       {painel.rodape && (
-        <footer className="border-t border-white/10 px-8 py-2 text-center text-sm text-slate-400">
+        <footer className="shrink-0 border-t border-white/10 px-8 py-2 text-center text-sm text-slate-400">
           {painel.rodape}
         </footer>
       )}
