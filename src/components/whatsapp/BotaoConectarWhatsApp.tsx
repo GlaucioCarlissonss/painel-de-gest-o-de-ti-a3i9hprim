@@ -1,7 +1,10 @@
 // Botão de conexão do WhatsApp + modal de QR Code. Fala com as rotas reais do
-// pb_hooks (whatsapp.pb.js): /status, /conectar, /qrcode. Sem os segredos da
-// Evolution configurados, o hook responde { configurado: false } e a tela
-// entra em modo Demo (nunca uma tela de erro).
+// pb_hooks (whatsapp.pb.js): /status, /conectar, /qrcode, /instancias.
+//
+// IMPORTANTE (05/12/2026): o backend NÃO tem mais instância padrão. `conectar`
+// e `qrcode` respondem 400 sem `instancia`, porque parear/conectar pelo número
+// errado é o defeito que separa o WhatsApp do TI do WhatsApp pessoal. Quem usa
+// este botão precisa passar `instancia`.
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, MonitorSmartphone, QrCode, RefreshCw, Smartphone } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
@@ -25,6 +28,7 @@ export type EstadoWhats =
 export interface EstadoConexao {
   estado: EstadoWhats
   detalhe?: string
+  instancia?: string
 }
 
 interface RespostaStatus {
@@ -32,18 +36,26 @@ interface RespostaStatus {
   estado?: string
   detalhe?: string
   mensagem?: string
+  instancia?: string
 }
 
 const mensagemDe = (err: unknown, padrao: string) =>
   err instanceof Error && err.message ? err.message : padrao
 
-export async function consultarStatusWhats(): Promise<EstadoConexao> {
+/** Consulta o estado de UMA instância. Sem `instancia`, o backend responde
+ *  sobre a instância própria do app (diagnóstico) e devolve qual foi. */
+export async function consultarStatusWhats(instancia?: string): Promise<EstadoConexao> {
   try {
-    const d = (await pb.send('/backend/v1/whatsapp/status', { method: 'GET' })) as RespostaStatus
+    const qs = instancia ? `?instancia=${encodeURIComponent(instancia)}` : ''
+    const d = (await pb.send(`/backend/v1/whatsapp/status${qs}`, {
+      method: 'GET',
+    })) as RespostaStatus
     if (d.configurado === false) return { estado: 'nao_configurado', detalhe: d.mensagem }
-    if (d.estado === 'connected') return { estado: 'conectado' }
-    if (d.estado === 'connecting') return { estado: 'conectando', detalhe: d.detalhe }
-    return { estado: 'desconectado', detalhe: d.detalhe }
+    if (d.estado === 'connected')
+      return { estado: 'conectado', detalhe: d.detalhe, instancia: d.instancia }
+    if (d.estado === 'connecting')
+      return { estado: 'conectando', detalhe: d.detalhe, instancia: d.instancia }
+    return { estado: 'desconectado', detalhe: d.detalhe, instancia: d.instancia }
   } catch {
     return { estado: 'desconectado', detalhe: 'Sem comunicação com o servidor.' }
   }
@@ -103,9 +115,12 @@ export function BadgeConexao({ estado }: { estado: EstadoWhats }) {
 export default function BotaoConectarWhatsApp({
   estado,
   aoConectar,
+  instancia,
 }: {
   estado: EstadoWhats
   aoConectar: () => void // recarrega o estado após o modal fechar
+  /** Instância a conectar/parear. Sem ela, o botão fica desabilitado. */
+  instancia?: string
 }) {
   const [modalAberto, setModalAberto] = useState(false)
   const [qr, setQr] = useState<string | null>(null)
@@ -115,13 +130,13 @@ export default function BotaoConectarWhatsApp({
   const [estadoModal, setEstadoModal] = useState<EstadoConexao>({ estado: 'carregando' })
   const pollingRef = useRef<number | null>(null)
 
-  // Polling do status enquanto o modal está aberto — assim o badge vira
+  // Polling do status enquanto o modal está aberto — o badge vira
   // "Conectado" sozinho quando o celular escanear o QR.
   useEffect(() => {
-    if (!modalAberto) return
+    if (!modalAberto || !instancia) return
     let cancelado = false
     const tick = async () => {
-      const s = await consultarStatusWhats()
+      const s = await consultarStatusWhats(instancia)
       if (cancelado) return
       setEstadoModal(s)
       if (s.estado === 'conectado') {
@@ -136,25 +151,29 @@ export default function BotaoConectarWhatsApp({
       cancelado = true
       if (pollingRef.current) window.clearTimeout(pollingRef.current)
     }
-  }, [modalAberto, aoConectar])
+  }, [modalAberto, aoConectar, instancia])
 
   const abrirModal = async () => {
+    if (!instancia) return
     setModalAberto(true)
     setErroQr('')
     setQr(null)
     setPairingCode('')
     setEstadoModal({ estado: 'carregando' })
-    // 1) cria/verifica a instância
+    // 1) cria/verifica a instância ESCOLHIDA (nunca a de outro cliente)
     try {
-      await pb.send('/backend/v1/whatsapp/conectar', { method: 'POST' })
+      await pb.send('/backend/v1/whatsapp/conectar', { method: 'POST', body: { instancia } })
     } catch (err) {
       setErroQr(mensagemDe(err, 'Não foi possível iniciar a conexão.'))
       return
     }
-    // 2) busca o QR de pareamento
+    // 2) busca o QR de pareamento da mesma instância
     setCarregandoQr(true)
     try {
-      const d = (await pb.send('/backend/v1/whatsapp/qrcode', { method: 'GET' })) as {
+      const d = (await pb.send(
+        `/backend/v1/whatsapp/qrcode?instancia=${encodeURIComponent(instancia)}`,
+        { method: 'GET' },
+      )) as {
         ok?: boolean
         qrBase64?: string
         pairingCode?: string
@@ -179,10 +198,12 @@ export default function BotaoConectarWhatsApp({
     <>
       <Button
         onClick={() => void abrirModal()}
+        disabled={!instancia}
+        title={instancia ? `Conectar ${instancia}` : 'Escolha o número antes de conectar'}
         className="bg-iarx-azul-marinho hover:bg-iarx-azul-marinho-escuro gap-1.5"
       >
         <MonitorSmartphone className="w-4 h-4" aria-hidden />
-        Conectar WhatsApp
+        {instancia ? `Conectar ${instancia}` : 'Conectar WhatsApp'}
       </Button>
 
       <Dialog
@@ -196,11 +217,11 @@ export default function BotaoConectarWhatsApp({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <QrCode className="w-5 h-5 text-iarx-azul-claro" aria-hidden />
-              Conectar WhatsApp
+              Conectar {instancia}
             </DialogTitle>
             <DialogDescription>
-              Escaneie o QR Code com a câmera do celular, usando o WhatsApp Business. O status
-              atualiza automaticamente — quando conectar, o badge desta tela vira “Conectado”.
+              Escaneie o QR Code com o celular que tem este número. O status atualiza
+              automaticamente — quando conectar, o badge vira “Conectado”.
             </DialogDescription>
           </DialogHeader>
 
@@ -211,7 +232,7 @@ export default function BotaoConectarWhatsApp({
               </span>
               <p className="font-bold text-iarx-azul-marinho">WhatsApp conectado!</p>
               <p className="text-sm text-slate-500 max-w-xs">
-                A partir de agora as conversas chegam aqui no painel automaticamente.
+                A partir de agora as conversas deste número chegam aqui no painel.
               </p>
               <Button
                 onClick={() => setModalAberto(false)}
@@ -222,14 +243,13 @@ export default function BotaoConectarWhatsApp({
             </div>
           ) : (
             <div className="flex flex-col items-center gap-4 py-2">
-              {/* Área do QR */}
               <div className="relative w-56 h-56 rounded-xl bg-iarx-azul-marinho flex items-center justify-center overflow-hidden">
                 {carregandoQr ? (
                   <Loader2 className="w-8 h-8 text-iarx-amarelo animate-spin" aria-hidden />
                 ) : qr ? (
                   <img
                     src={qr}
-                    alt="QR Code de pareamento do WhatsApp Business"
+                    alt="QR Code de pareamento do WhatsApp"
                     width={224}
                     height={224}
                     className="w-full h-full object-contain p-2 bg-white"
@@ -249,11 +269,10 @@ export default function BotaoConectarWhatsApp({
                 </p>
               )}
 
-              {/* Passos */}
               <ol className="w-full space-y-1.5 text-sm text-slate-600" role="list">
                 <li className="flex gap-2">
-                  <span className="font-bold text-iarx-azul-claro">1.</span> Abra o WhatsApp
-                  Business no celular.
+                  <span className="font-bold text-iarx-azul-claro">1.</span> Abra o WhatsApp no
+                  celular deste número.
                 </li>
                 <li className="flex gap-2">
                   <span className="font-bold text-iarx-azul-claro">2.</span> Toque em{' '}

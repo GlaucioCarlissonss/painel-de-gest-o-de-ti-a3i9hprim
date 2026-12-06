@@ -62,6 +62,16 @@ interface ConversaZap {
   notas: string
   naoLidas: number
   mensagens: MensagemZap[]
+  /** Instância da Evolution que atende esta conversa: define por qual número responder. */
+  instancia: string
+}
+
+/** Instância em que o app pode falar: a de um cliente, ou a própria do app. */
+interface InstanciaDisponivel {
+  instancia: string
+  cliente_id: string
+  cliente_nome: string
+  propria: boolean
 }
 
 /* --------------------------- Dados de demonstração --------------------------- */
@@ -220,6 +230,8 @@ interface ConversaBanco {
   notas: string
   naoLidas: number
   ultimaMensagemISO: string
+  instancia: string
+  cliente_id: string
 }
 
 interface MensagemBanco {
@@ -269,6 +281,7 @@ async function carregarConversasReais(): Promise<ConversaZap[]> {
         notas: c.notas,
         naoLidas: c.naoLidas ?? 0,
         mensagens,
+        instancia: c.instancia ?? '',
       }
     }),
   )
@@ -292,22 +305,46 @@ export default function WhatsAppAtendimento() {
   const [chamadoEscolhido, setChamadoEscolhido] = useState('')
   const [dialogoNovo, setDialogoNovo] = useState(false)
   const [descricaoNovo, setDescricaoNovo] = useState('')
+  // Instâncias em que este app pode falar. Vazio = ainda não carregou.
+  const [instancias, setInstancias] = useState<InstanciaDisponivel[]>([])
+  const [instanciaAtiva, setInstanciaAtiva] = useState('')
+  const [filtroInstancia, setFiltroInstancia] = useState('')
   const fimMensagensRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     document.title = 'WhatsApp | Service Desk IARX'
   }, [])
 
-  // Estado da conexão: 1 consulta ao abrir; depois só sob demanda.
+  // Estado da conexão: 1 consulta ao abrir e nova consulta quando muda o número
+  // escolhido — o badge tem de refletir o número que vai enviar, não outro.
   useEffect(() => {
     let ativo = true
-    consultarStatusWhats().then((s) => {
+    consultarStatusWhats(instanciaAtiva || undefined).then((s) => {
       if (!ativo) return
       setEstadoConexao(s.estado)
       setDetalheConexao(s.detalhe ?? '')
       if (s.estado === 'conectado') setModoReal(true)
       if (s.estado === 'nao_configurado') setModoReal(false)
     })
+    return () => {
+      ativo = false
+    }
+  }, [instanciaAtiva])
+
+  // Instâncias: quem pode falar por qual número. O backend NÃO tem instância
+  // padrão — sem escolher, o envio é recusado com 400, de propósito.
+  useEffect(() => {
+    let ativo = true
+    pb.send('/backend/v1/whatsapp/instancias', { method: 'GET' })
+      .then((r) => {
+        if (!ativo) return
+        const d = r as { disponiveis?: InstanciaDisponivel[]; propria?: string }
+        const lista = d.disponiveis ?? []
+        setInstancias(lista)
+        const propria = lista.find((i) => i.instancia === d.propria)
+        setInstanciaAtiva((atual) => atual || propria?.instancia || lista[0]?.instancia || '')
+      })
+      .catch(() => undefined)
     return () => {
       ativo = false
     }
@@ -375,6 +412,7 @@ export default function WhatsAppAtendimento() {
   const filtradas = useMemo(() => {
     const t = busca.trim().toLowerCase()
     return conversas.filter((c) => {
+      if (filtroInstancia && c.instancia !== filtroInstancia) return false
       if (filtroChamado === 'com_chamado' && !c.chamadoNumero) return false
       if (filtroChamado === 'sem_chamado' && c.chamadoNumero) return false
       if (filtroChamado === 'nao_lidas' && c.naoLidas === 0) return false
@@ -389,7 +427,7 @@ export default function WhatsAppAtendimento() {
         (c.chamadoNumero ?? '').toLowerCase().includes(t)
       )
     })
-  }, [conversas, busca, filtroChamado])
+  }, [conversas, busca, filtroChamado, filtroInstancia])
 
   /* --------------------------- Ações --------------------------- */
 
@@ -406,11 +444,19 @@ export default function WhatsAppAtendimento() {
     )
     setNovaMensagem('')
     if (modoReal) {
+      const instancia = selecionada.instancia || instanciaAtiva
+      if (!instancia) {
+        toast.error('Escolha por qual número enviar antes de mandar a mensagem.')
+        return
+      }
       try {
-        await pb.send('/backend/v1/whatsapp/enviar', {
+        const r = (await pb.send('/backend/v1/whatsapp/enviar', {
           method: 'POST',
-          body: { numero: selecionada.telefone, texto },
-        })
+          body: { numero: selecionada.telefone, texto, instancia },
+        })) as { gravada?: boolean; detalhe_gravacao?: string }
+        if (r.gravada === false) {
+          toast.warning('Saiu pelo WhatsApp, mas não foi registrada na conversa.')
+        }
       } catch {
         toast.error('Falha ao enviar pela API — mensagem visível só no painel.')
       }
@@ -493,12 +539,12 @@ export default function WhatsAppAtendimento() {
   }
 
   const aposConectar = useCallback(() => {
-    consultarStatusWhats().then((s) => {
+    consultarStatusWhats(instanciaAtiva || undefined).then((s) => {
       setEstadoConexao(s.estado)
       setDetalheConexao(s.detalhe ?? '')
       if (s.estado === 'conectado') setModoReal(true)
     })
-  }, [])
+  }, [instanciaAtiva])
 
   const ehDemo = estadoConexao === 'nao_configurado' || !modoReal
 
@@ -518,7 +564,11 @@ export default function WhatsAppAtendimento() {
         </div>
         <div className="flex flex-col items-end gap-2">
           <BadgeConexao estado={estadoConexao} />
-          <BotaoConectarWhatsApp estado={estadoConexao} aoConectar={aposConectar} />
+          <BotaoConectarWhatsApp
+            estado={estadoConexao}
+            aoConectar={aposConectar}
+            instancia={instanciaAtiva}
+          />
         </div>
       </div>
 
@@ -589,13 +639,32 @@ export default function WhatsAppAtendimento() {
                   </option>
                 ))}
               </select>
-              {(filtroChamado !== 'todos' || busca) && (
+              <label htmlFor="zap-instancia" className="sr-only">
+                Filtrar por número
+              </label>
+              <select
+                id="zap-instancia"
+                value={filtroInstancia}
+                onChange={(e) => setFiltroInstancia(e.target.value)}
+                className="text-xs rounded-md border border-slate-300 bg-white px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-iarx-azul-claro"
+              >
+                <option value="">Todos os números</option>
+                {instancias.map((i) => (
+                  <option key={i.instancia} value={i.instancia}>
+                    {i.propria
+                      ? `Desk de TI (${i.instancia})`
+                      : `${i.cliente_nome} (${i.instancia})`}
+                  </option>
+                ))}
+              </select>
+              {(filtroChamado !== 'todos' || busca || filtroInstancia) && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => {
                     setFiltroChamado('todos')
                     setBusca('')
+                    setFiltroInstancia('')
                   }}
                   className="h-7 px-2 text-xs text-slate-500"
                 >
@@ -676,7 +745,10 @@ export default function WhatsAppAtendimento() {
               </Button>
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-slate-900 truncate">{selecionada.contato}</p>
-                <p className="text-xs text-slate-500 font-mono">{selecionada.telefone}</p>
+                <p className="text-xs text-slate-500 font-mono">
+                  {selecionada.telefone}
+                  {selecionada.instancia ? ` · ${selecionada.instancia}` : ''}
+                </p>
               </div>
               {selecionada.chamadoNumero && (
                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-iarx-amarelo-claro border border-iarx-amarelo-escuro/30 text-iarx-azul-marinho text-xs font-semibold">
@@ -763,6 +835,47 @@ export default function WhatsAppAtendimento() {
             </div>
 
             <div className="p-3 border-t border-slate-200 space-y-2">
+              <div className="flex items-center gap-2 text-xs">
+                <label htmlFor="zap-numero-envio" className="text-slate-500 shrink-0">
+                  Responder por
+                </label>
+                <select
+                  id="zap-numero-envio"
+                  value={selecionada.instancia || instanciaAtiva}
+                  onChange={(e) => {
+                    const valor = e.target.value
+                    setInstanciaAtiva(valor)
+                    // A escolha vale para ESTA conversa: fica no registro, e o
+                    // próximo envio sai por esse número sem adivinhar.
+                    setConversas((cs) =>
+                      cs.map((c) => (c.id === selecionada.id ? { ...c, instancia: valor } : c)),
+                    )
+                    if (modoReal) {
+                      void pb
+                        .send(`/backend/v1/whatsapp/conversas/${selecionada.id}`, {
+                          method: 'POST',
+                          body: { instancia: valor },
+                        })
+                        .catch(() => toast.error('Falha ao salvar o número da conversa.'))
+                    }
+                  }}
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-iarx-azul-claro"
+                >
+                  {instancias.length === 0 && <option value="">Carregando…</option>}
+                  {instancias.map((i) => (
+                    <option key={i.instancia} value={i.instancia}>
+                      {i.propria
+                        ? `Desk de TI · ${i.instancia}`
+                        : `${i.cliente_nome} · ${i.instancia}`}
+                    </option>
+                  ))}
+                </select>
+                {!selecionada.instancia && (
+                  <span className="text-iarx-amarelo-escuro">
+                    conversa sem número de origem — confirme antes de enviar
+                  </span>
+                )}
+              </div>
               <div className="flex items-end gap-2">
                 <label htmlFor="zap-msg" className="sr-only">
                   Nova mensagem

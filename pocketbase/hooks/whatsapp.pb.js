@@ -1,34 +1,40 @@
-/// Módulo WhatsApp — Evolution API por CLIENTE (Fase 3, itens C/D/E).
+/// Módulo WhatsApp — Evolution API por CLIENTE.
 ///
-/// Antes: 'iarx-service-desk' fixo em 5 pontos do arquivo — mensagem de outro
-/// número era gravada como se fosse do desk de TI.
-/// Agora: a instância vem da conversa (dados.instance) e o cliente é resolvido
-/// por `clientes.whatsapp_instancia`. Quem não tiver instância própria usa
-/// 'iarx-service-desk' (o tenant atual não muda de número).
+/// Correções de 05/12/2026 (pedido da DONA / Glaucio):
+///   1. ENTRADA e SAÍDA são gravadas. A Evolution emite `messages.upsert` para
+///      o que entra e `send.message` para o que sai pela API — antes o hook
+///      descartava `send.message` e o envio do painel nunca aparecia na conversa.
+///   2. NÚMERO NÃO VINCULADO NÃO PROCESSA. O dono da instância vem de
+///      `clientes.whatsapp_instancia`. Sem cliente: 200 {ignorado:"instancia sem
+///      cliente"} — 200 para a Evolution não reenviar em loop. Única exceção: a
+///      instância PRÓPRIA do app (secret WHATSAPP_INSTANCIA_PROPRIA, padrão
+///      'iarx-service-desk'), que é o canal interno do desk e não pertence a
+///      registro de cliente nenhum.
+///   3. SEM FALLBACK SILENCIOSO. Nenhuma rota inventa instância: sem
+///      `instancia`/`clienteId` válido responde 400 com o motivo — para um app
+///      nunca enviar pelo número do outro.
 ///
 /// Rotas:
-///   GET  /backend/v1/whatsapp/status            (sessão)
-///   POST /backend/v1/whatsapp/conectar          (sessão)  body: {instancia|clienteId}
+///   GET  /backend/v1/whatsapp/status            (sessão)  ?instancia=
+///   POST /backend/v1/whatsapp/conectar          (sessão)  {instancia} | {clienteId}
 ///   GET  /backend/v1/whatsapp/qrcode            (sessão)  ?instancia=
-///   POST /backend/v1/whatsapp/enviar            (sessão)  body: {numero,texto,instancia|clienteId}
-///   GET  /backend/v1/whatsapp/conversas         (sessão)
+///   POST /backend/v1/whatsapp/enviar            (sessão)  {numero,texto,instancia|clienteId}
+///   GET  /backend/v1/whatsapp/conversas         (sessão)  ?instancia=
 ///   GET  /backend/v1/whatsapp/conversas/{id}    (sessão)
 ///   POST /backend/v1/whatsapp/conversas/{id}    (sessão)
 ///   POST /backend/v1/whatsapp/webhook-teste     (sessão)
 ///   POST /backend/v1/whatsapp/webhook           (Evolution: header apikey)
-///   POST /backend/v1/whatsapp/registrar-webhook (sessão)  aponta a instância p/ outra rota
-///   GET  /backend/v1/whatsapp/instancias        (sessão)  inventário de instâncias
+///   POST /backend/v1/whatsapp/registrar-webhook (sessão)
+///   GET  /backend/v1/whatsapp/instancias        (sessão)  inventário
 ///
 /// JSVM: callbacks em pool separado — nenhuma função de topo. Corpo via
-/// e.requestInfo().body. Segredos só por $os.getenv.
+/// e.requestInfo().body. Segredos só por $os.getenv. Filtro de
+/// findRecordsByFilter vai LITERAL e escapado (parâmetro {:x} não funciona aqui).
 
 // ---------------------------------------------------------------------------
 // POST /backend/v1/whatsapp/webhook — recebe a Evolution (público, apikey)
 // ---------------------------------------------------------------------------
 routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
-  // Autentica pela chave da Evolution OU pela chave de webhook do projeto.
-  // A primeira é o que a Evolution realmente envia; a segunda permite testar e
-  // rotacionar sem tocar no servidor da VPS.
   var chave = ''
   var chaveWebhook = ''
   try {
@@ -57,19 +63,52 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   } catch (_) {
     dados = {}
   }
+
+  // 1) ENTRADA (messages.upsert) e SAÍDA (send.message) são aceitas.
+  //    A Evolution manda minúsculo no corpo; normalizo caixa e . / _
   var evento = String(dados.event || '')
-  if (evento.indexOf('messages.upsert') !== 0) {
+    .trim()
+    .toLowerCase()
+  var ehEnvio =
+    evento === 'send.message' || evento === 'send_message' || evento === 'send.message.update'
+  var ehEntrada = evento === 'messages.upsert' || evento === 'messages_upsert'
+  if (!ehEntrada && !ehEnvio) {
     return e.json(200, { ok: true, ignorado: evento || '(sem evento)' })
   }
 
-  // D) a instância vem do evento — nunca fixa.
-  var instancia = String(dados.instance || dados.instanceName || '')
-  if (!instancia) instancia = 'iarx-service-desk'
+  // 3) A instância vem SEMPRE do evento. Nunca há valor padrão: um evento sem
+  //    instância não tem dono e por isso não é gravado.
+  var instancia = String(dados.instance || dados.instanceName || '').replace(/[^A-Za-z0-9_-]/g, '')
+  if (!instancia) {
+    return e.json(200, { ok: true, ignorado: 'evento sem instancia' })
+  }
+
+  // 2) Dono da instância: cliente vinculado, ou a instância própria do app.
+  var clienteId = ''
+  try {
+    var cls = $app.findRecordsByFilter(
+      'clientes',
+      'whatsapp_instancia = "' + instancia + '"',
+      '',
+      1,
+      0,
+    )
+    if (cls.length > 0) clienteId = cls[0].id
+  } catch (_) {}
+  var propria = ''
+  try {
+    propria = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
+  } catch (_) {
+    propria = 'iarx-service-desk'
+  }
+  if (!clienteId && instancia !== propria) {
+    return e.json(200, { ok: true, ignorado: 'instancia sem cliente', instancia: instancia })
+  }
 
   var k = (dados.data && dados.data.key) || {}
   var remetente = String(k.remoteJid || '')
   if (!remetente || remetente.indexOf('@g.us') > 0 || remetente.indexOf('@status') === 0) {
-    return e.json(200, { ok: true, ignorado: 'grupo ou status' })
+    return e.json(200, { ok: true, ignorado: 'grupo ou status', instancia: instancia })
   }
   var deMim = k.fromMe === true
 
@@ -82,7 +121,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   if (!texto && msg.videoMessage) texto = msg.videoMessage.caption || '[vídeo]'
   if (!texto && msg.stickerMessage) texto = '[figurinha]'
   texto = String(texto)
-  if (texto === '') return e.json(200, { ok: true, ignorado: 'sem conteúdo' })
+  if (texto === '') return e.json(200, { ok: true, ignorado: 'sem conteúdo', instancia: instancia })
 
   // Timestamp da mensagem (não o relógio do servidor).
   var agora = new Date()
@@ -101,8 +140,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     ':' +
     ('0' + agora.getUTCSeconds()).slice(-2)
 
+  // Dedup: a mesma mensagem pode chegar por messages.upsert E por send.message
+  // (o /enviar grava na resposta e depois a Evolution confirma pelo webhook).
   var evolutionId = String(k.id || '').replace(/[^A-Za-z0-9_.:\-]/g, '')
-  // C) dedup: reentrega da Evolution não grava duas vezes.
   if (evolutionId) {
     try {
       var dup = $app.findRecordsByFilter(
@@ -120,7 +160,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
   var telefone = remetente.split('@')[0]
 
-  // Conversa por (instancia, telefone): o mesmo cliente em dois números não se mistura.
+  // Conversa por (instancia, telefone): o mesmo telefone em dois números não se mistura.
   var conversa = null
   try {
     var achadas = $app.findRecordsByFilter(
@@ -132,7 +172,6 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     )
     if (achadas.length > 0) conversa = achadas[0]
   } catch (_) {
-    // conversas antigas não têm instancia: cai na busca só por telefone
     try {
       var antigas = $app.findRecordsByFilter(
         'whatsapp_conversas',
@@ -156,22 +195,11 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     conversa.set('notas', '')
     conversa.set('naoLidas', 0)
   }
-  // D) preenche instância e vínculo com o cliente quando faltam.
   conversa.set('instancia', instancia)
   conversa.set('ultimaMensagemISO', criadoISO)
-  if (!deMim) conversa.set('naoLidas', conversa.getInt('naoLidas') + 1)
-  if (!conversa.getString('cliente_id')) {
-    try {
-      var cls = $app.findRecordsByFilter(
-        'clientes',
-        'whatsapp_instancia = "' + instancia + '"',
-        '',
-        1,
-        0,
-      )
-      if (cls.length > 0) conversa.set('cliente_id', cls[0].id)
-    } catch (_) {}
-  }
+  if (clienteId) conversa.set('cliente_id', clienteId)
+  // Só mensagem que ENTRA conta como não lida.
+  if (ehEntrada && !deMim) conversa.set('naoLidas', conversa.getInt('naoLidas') + 1)
   try {
     $app.save(conversa)
   } catch (err) {
@@ -180,7 +208,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
   var m = new Record($app.findCollectionByNameOrId('whatsapp_mensagens'))
   m.set('conversaId', conversa.id)
-  m.set('autor', deMim ? 'atendente' : 'cliente')
+  // Saída pela API é sempre do atendente; entrada pode ser do próprio celular
+  // (fromMe=true num messages.upsert), e nesse caso também é do atendente.
+  m.set('autor', ehEnvio || deMim ? 'atendente' : 'cliente')
   m.set('texto', texto)
   m.set('evolutionId', evolutionId)
   m.set('criadoISO', criadoISO)
@@ -194,7 +224,14 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
     return e.json(500, { ok: false, erro: 'Falha ao gravar mensagem: ' + errTxt })
   }
-  return e.json(200, { ok: true, conversaId: conversa.id, instancia: instancia, id: m.id })
+  return e.json(200, {
+    ok: true,
+    evento: evento,
+    conversaId: conversa.id,
+    instancia: instancia,
+    autor: m.getString('autor'),
+    id: m.id,
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -213,7 +250,19 @@ routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
   if (!url || !key) {
     return e.json(200, { ok: true, configurado: false, estado: 'nao_configurado' })
   }
-  var instancia = String(e.request.url.query().get('instancia') || '') || 'iarx-service-desk'
+  // Leitura aceita o padrão do app (é diagnóstico, não envia nada), mas a
+  // instância consultada volta na resposta — a tela nunca fica no escuro.
+  var instancia = String(e.request.url.query().get('instancia') || '').replace(
+    /[^A-Za-z0-9_-]/g,
+    '',
+  )
+  if (!instancia) {
+    try {
+      instancia = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
+    } catch (_) {
+      instancia = 'iarx-service-desk'
+    }
+  }
   var res
   try {
     res = $http.send({
@@ -226,6 +275,7 @@ routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
     return e.json(200, {
       ok: true,
       configurado: true,
+      instancia: instancia,
       estado: 'disconnected',
       detalhe: String(err),
     })
@@ -279,19 +329,22 @@ routerAdd('POST', '/backend/v1/whatsapp/conectar', (e) => {
   } catch (_) {
     corpo = {}
   }
-  // D) instância por cliente: pede a do body, senão a do cliente, senão a padrão.
-  var instancia = String(corpo.instancia || '')
+  // 3) Sem fallback: a instância tem de ser pedida.
+  var instancia = String(corpo.instancia || '').replace(/[^A-Za-z0-9_-]/g, '')
   if (!instancia && corpo.clienteId) {
     try {
       instancia = $app
         .findRecordById('clientes', String(corpo.clienteId))
         .getString('whatsapp_instancia')
+        .replace(/[^A-Za-z0-9_-]/g, '')
     } catch (_) {}
   }
-  if (!instancia) instancia = 'iarx-service-desk'
-  instancia = instancia.replace(/[^A-Za-z0-9_-]/g, '')
   if (!instancia) {
-    return e.json(400, { ok: false, erro: 'Instância inválida.' })
+    return e.json(400, {
+      ok: false,
+      erro: 'instancia_obrigatoria',
+      mensagem: 'Informe a instância (ou um cliente com whatsapp_instancia).',
+    })
   }
 
   var chamar = function (metodo, caminho, body) {
@@ -322,6 +375,7 @@ routerAdd('POST', '/backend/v1/whatsapp/conectar', (e) => {
         url: baseWebhook + '/backend/v1/whatsapp/webhook',
         byEvents: false,
         base64: true,
+        events: ['MESSAGES_UPSERT', 'SEND_MESSAGE'],
       }
     }
     res = chamar('POST', '/instance/create', novo)
@@ -354,8 +408,18 @@ routerAdd('GET', '/backend/v1/whatsapp/qrcode', (e) => {
   if (!url || !key) {
     return e.json(503, { ok: false, erro: 'nao_configurado' })
   }
-  var instancia = String(e.request.url.query().get('instancia') || '') || 'iarx-service-desk'
-  instancia = instancia.replace(/[^A-Za-z0-9_-]/g, '')
+  // 3) Sem fallback: parear a instância errada é caro.
+  var instancia = String(e.request.url.query().get('instancia') || '').replace(
+    /[^A-Za-z0-9_-]/g,
+    '',
+  )
+  if (!instancia) {
+    return e.json(400, {
+      ok: false,
+      erro: 'instancia_obrigatoria',
+      mensagem: 'Informe ?instancia= para gerar o QR Code.',
+    })
+  }
   var res
   try {
     res = $http.send({
@@ -371,6 +435,7 @@ routerAdd('GET', '/backend/v1/whatsapp/qrcode', (e) => {
     return e.json(502, {
       ok: false,
       erro: 'evolution_erro',
+      instancia: instancia,
       status: res.statusCode,
       detalhe: res.json || {},
     })
@@ -386,6 +451,9 @@ routerAdd('GET', '/backend/v1/whatsapp/qrcode', (e) => {
 
 // ---------------------------------------------------------------------------
 // POST /backend/v1/whatsapp/enviar (sessão)
+// Envia pela instância informada E GRAVA a mensagem na conversa. A gravação aqui
+// faz a mensagem aparecer no painel mesmo se a Evolution não emitir
+// send.message; se emitir, a dedup por evolutionId descarta a segunda.
 // ---------------------------------------------------------------------------
 routerAdd('POST', '/backend/v1/whatsapp/enviar', (e) => {
   if (!e.requestInfo().auth) {
@@ -412,16 +480,53 @@ routerAdd('POST', '/backend/v1/whatsapp/enviar', (e) => {
   if (!numero || !texto) {
     return e.json(400, { ok: false, erro: 'Informe numero e texto.' })
   }
-  var instancia = String(dados.instancia || '')
+
+  // 3) Sem fallback silencioso: a instância vem do pedido (ou do cliente).
+  var instancia = String(dados.instancia || '').replace(/[^A-Za-z0-9_-]/g, '')
+  var clienteId = ''
   if (!instancia && dados.clienteId) {
     try {
-      instancia = $app
-        .findRecordById('clientes', String(dados.clienteId))
-        .getString('whatsapp_instancia')
+      var cli = $app.findRecordById('clientes', String(dados.clienteId))
+      instancia = cli.getString('whatsapp_instancia').replace(/[^A-Za-z0-9_-]/g, '')
+      if (instancia) clienteId = cli.id
     } catch (_) {}
   }
-  if (!instancia) instancia = 'iarx-service-desk'
-  instancia = instancia.replace(/[^A-Za-z0-9_-]/g, '')
+  if (!instancia) {
+    return e.json(400, {
+      ok: false,
+      erro: 'instancia_obrigatoria',
+      mensagem:
+        'Informe a instância (ou um cliente com whatsapp_instancia). Nenhum envio é feito sem saber de qual número sai.',
+    })
+  }
+  // A instância tem de ter dono: cliente vinculado ou a própria do app.
+  if (!clienteId) {
+    try {
+      var dono = $app.findRecordsByFilter(
+        'clientes',
+        'whatsapp_instancia = "' + instancia + '"',
+        '',
+        1,
+        0,
+      )
+      if (dono.length > 0) clienteId = dono[0].id
+    } catch (_) {}
+  }
+  var propria = ''
+  try {
+    propria = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
+  } catch (_) {
+    propria = 'iarx-service-desk'
+  }
+  if (!clienteId && instancia !== propria) {
+    return e.json(400, {
+      ok: false,
+      erro: 'instancia_sem_cliente',
+      mensagem: 'A instância "' + instancia + '" não está vinculada a nenhum cliente.',
+    })
+  }
+
+  var enviado = null
   try {
     var res = $http.send({
       url: url + '/message/sendText/' + instancia,
@@ -438,10 +543,100 @@ routerAdd('POST', '/backend/v1/whatsapp/enviar', (e) => {
         detalhe: res.json || {},
       })
     }
-    return e.json(200, { ok: true, instancia: instancia })
+    enviado = res.json || {}
   } catch (err) {
-    return e.json(502, { ok: false, erro: 'evolution_erro', mensagem: String(err) })
+    return e.json(502, {
+      ok: false,
+      erro: 'evolution_erro',
+      instancia: instancia,
+      mensagem: String(err),
+    })
   }
+
+  // ---- Gravação local (defeito 1: enviar pelo app não gravava) ----
+  var gravacao = { gravada: false, motivo: '' }
+  try {
+    var telefone = numero.replace(/\D/g, '')
+    var agora = new Date()
+    var criadoISO =
+      agora.getUTCFullYear() +
+      '-' +
+      ('0' + (agora.getUTCMonth() + 1)).slice(-2) +
+      '-' +
+      ('0' + agora.getUTCDate()).slice(-2) +
+      ' ' +
+      ('0' + agora.getUTCHours()).slice(-2) +
+      ':' +
+      ('0' + agora.getUTCMinutes()).slice(-2) +
+      ':' +
+      ('0' + agora.getUTCSeconds()).slice(-2)
+
+    var conversa = null
+    try {
+      var achadas = $app.findRecordsByFilter(
+        'whatsapp_conversas',
+        'instancia = "' + instancia + '" && telefone = "' + telefone + '"',
+        '',
+        1,
+        0,
+      )
+      if (achadas.length > 0) conversa = achadas[0]
+    } catch (_) {}
+    if (!conversa) {
+      conversa = new Record($app.findCollectionByNameOrId('whatsapp_conversas'))
+      conversa.set('telefone', telefone)
+      conversa.set('contato', telefone)
+      conversa.set('chamadoNumero', '')
+      conversa.set('modo', 'real')
+      conversa.set('notas', '')
+      conversa.set('naoLidas', 0)
+    }
+    conversa.set('instancia', instancia)
+    conversa.set('ultimaMensagemISO', criadoISO)
+    if (clienteId) conversa.set('cliente_id', clienteId)
+    $app.save(conversa)
+
+    var evolutionId = String(
+      (enviado && enviado.key && enviado.key.id) || (enviado && enviado.id) || '',
+    ).replace(/[^A-Za-z0-9_.:\-]/g, '')
+    if (evolutionId) {
+      try {
+        var ja = $app.findRecordsByFilter(
+          'whatsapp_mensagens',
+          'evolutionId = "' + evolutionId + '"',
+          '',
+          1,
+          0,
+        )
+        if (ja.length > 0) {
+          gravacao = { gravada: true, motivo: 'ja_gravada_pelo_webhook', id: ja[0].id }
+        }
+      } catch (_) {}
+    }
+    if (!gravacao.gravada) {
+      var m = new Record($app.findCollectionByNameOrId('whatsapp_mensagens'))
+      m.set('conversaId', conversa.id)
+      m.set('autor', 'atendente')
+      m.set('texto', texto)
+      m.set('evolutionId', evolutionId)
+      m.set('criadoISO', criadoISO)
+      m.set('instancia', instancia)
+      $app.save(m)
+      gravacao = { gravada: true, id: m.id }
+    }
+  } catch (err) {
+    // Enviou de verdade: não transformo em erro de envio.
+    gravacao = { gravada: false, motivo: String(err) }
+  }
+
+  return e.json(200, {
+    ok: true,
+    instancia: instancia,
+    cliente_id: clienteId,
+    gravada: gravacao.gravada,
+    conversa: gravacao.gravada ? 'mensagem registrada na conversa' : 'enviada, mas não registrada',
+    detalhe_gravacao: gravacao.gravada ? undefined : gravacao.motivo,
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -451,9 +646,15 @@ routerAdd('GET', '/backend/v1/whatsapp/conversas', (e) => {
   if (!e.requestInfo().auth) {
     return e.json(401, { ok: false, erro: 'Sessão expirada — entre novamente.' })
   }
+  var filtro = ''
+  var instancia = String(e.request.url.query().get('instancia') || '').replace(
+    /[^A-Za-z0-9_-]/g,
+    '',
+  )
+  if (instancia) filtro = 'instancia = "' + instancia + '"'
   var regs = []
   try {
-    regs = $app.findRecordsByFilter('whatsapp_conversas', '', '-ultimaMensagemISO', 300, 0)
+    regs = $app.findRecordsByFilter('whatsapp_conversas', filtro, '-ultimaMensagemISO', 300, 0)
   } catch (_) {
     regs = []
   }
@@ -473,7 +674,7 @@ routerAdd('GET', '/backend/v1/whatsapp/conversas', (e) => {
       cliente_id: c.getString('cliente_id'),
     })
   }
-  return e.json(200, { ok: true, conversas: conversas })
+  return e.json(200, { ok: true, instancia: instancia || null, conversas: conversas })
 })
 
 routerAdd('GET', '/backend/v1/whatsapp/conversas/{id}', (e) => {
@@ -528,6 +729,9 @@ routerAdd('POST', '/backend/v1/whatsapp/conversas/{id}', (e) => {
   if (typeof dados.resolvida === 'boolean') conversa.set('resolvida', dados.resolvida)
   if (typeof dados.notas === 'string') conversa.set('notas', dados.notas)
   if (dados.marcarLida === true) conversa.set('naoLidas', 0)
+  // Permite fixar de qual número esta conversa é respondida.
+  if (typeof dados.instancia === 'string' && dados.instancia.trim())
+    conversa.set('instancia', dados.instancia.trim().replace(/[^A-Za-z0-9_-]/g, ''))
   try {
     $app.save(conversa)
   } catch (err) {
@@ -553,7 +757,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook-teste', (e) => {
   var telefone = String(dados.telefone || '').trim()
   var texto = String(dados.texto || '').trim()
   var autor = dados.autor === 'atendente' ? 'atendente' : 'cliente'
-  var instancia = String(dados.instancia || 'demo') || 'demo'
+  var instancia = String(dados.instancia || 'demo').replace(/[^A-Za-z0-9_-]/g, '') || 'demo'
   if (!telefone || !texto) {
     return e.json(400, { ok: false, erro: 'Informe telefone e texto.' })
   }
@@ -574,7 +778,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook-teste', (e) => {
   try {
     var achadas = $app.findRecordsByFilter(
       'whatsapp_conversas',
-      'telefone = "' + telefone + '"',
+      'instancia = "' + instancia + '" && telefone = "' + telefone + '"',
       '',
       1,
       0,
@@ -614,9 +818,10 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook-teste', (e) => {
 })
 
 // ---------------------------------------------------------------------------
-// POST /backend/v1/whatsapp/registrar-webhook (sessão) — E)
-// Aponta o webhook de uma instância para uma URL/chave escolhidas.
-// Serve para ligar 'grupo-bhc' (Financeiro) sem abrir o painel da Evolution.
+// POST /backend/v1/whatsapp/registrar-webhook (sessão)
+// Aponta o webhook de uma instância para uma URL/chave escolhidas. Sempre
+// registra MESSAGES_UPSERT + SEND_MESSAGE: só entrada fazia o envio do painel
+// desaparecer.
 // ---------------------------------------------------------------------------
 routerAdd('POST', '/backend/v1/whatsapp/registrar-webhook', (e) => {
   if (!e.requestInfo().auth) {
@@ -643,8 +848,7 @@ routerAdd('POST', '/backend/v1/whatsapp/registrar-webhook', (e) => {
   if (!instancia || !alvo) {
     return e.json(400, { ok: false, erro: 'Informe instancia e url.' })
   }
-  // A chave de destino NUNCA vem do corpo da requisição (não aceita segredo do
-  // chamador): sai do secret do próprio projeto.
+  // A chave de destino NUNCA vem do corpo: sai do secret do próprio projeto.
   var chaveDestino = ''
   try {
     var nomeSecret = String(dados.secret || 'EVOLUTION_WEBHOOK_KEY')
@@ -654,9 +858,10 @@ routerAdd('POST', '/backend/v1/whatsapp/registrar-webhook', (e) => {
     return e.json(503, { ok: false, erro: 'secret_ausente' })
   }
   var eventos =
-    Array.isArray(dados.eventos) && dados.eventos.length > 0 ? dados.eventos : ['MESSAGES_UPSERT']
-  // A Evolution v2.3.x espera o corpo ANINHADO em `webhook` (medido: enviar
-  // plano devolve 400 "instance requires property webhook").
+    Array.isArray(dados.eventos) && dados.eventos.length > 0
+      ? dados.eventos
+      : ['MESSAGES_UPSERT', 'SEND_MESSAGE']
+  // A Evolution v2.3.x espera o corpo ANINHADO em `webhook` (medido: plano dá 400).
   var corpo = {
     webhook: {
       enabled: true,
@@ -698,35 +903,62 @@ routerAdd('POST', '/backend/v1/whatsapp/registrar-webhook', (e) => {
 })
 
 // ---------------------------------------------------------------------------
-// GET /backend/v1/whatsapp/instancias (sessão) — D) inventário
+// GET /backend/v1/whatsapp/instancias (sessão) — inventário de instâncias
+// Devolve a lista que a tela usa para ESCOLHER de qual número falar, e a
+// instância própria do app (canal interno do desk, sem cliente).
 // ---------------------------------------------------------------------------
 routerAdd('GET', '/backend/v1/whatsapp/instancias', (e) => {
   if (!e.requestInfo().auth) {
     return e.json(401, { ok: false, erro: 'Sessão necessária.' })
   }
+  var propria = ''
+  try {
+    propria = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
+  } catch (_) {
+    propria = 'iarx-service-desk'
+  }
+  if (!propria) propria = 'iarx-service-desk'
+
   var clientes = []
+  var disponiveis = []
+  var vistos = {}
   try {
     var cs = $app.findRecordsByFilter('clientes', '', 'nome', 200, 0)
     for (var i = 0; i < cs.length; i++) {
-      clientes.push({
-        id: cs[i].id,
-        nome: cs[i].getString('nome'),
-        whatsapp_instancia: cs[i].getString('whatsapp_instancia'),
-      })
+      var inst = cs[i].getString('whatsapp_instancia')
+      clientes.push({ id: cs[i].id, nome: cs[i].getString('nome'), whatsapp_instancia: inst })
+      if (inst && !vistos[inst]) {
+        vistos[inst] = true
+        disponiveis.push({
+          instancia: inst,
+          cliente_id: cs[i].id,
+          cliente_nome: cs[i].getString('nome'),
+          propria: inst === propria,
+        })
+      }
     }
   } catch (_) {}
+  if (!vistos[propria]) {
+    disponiveis.push({
+      instancia: propria,
+      cliente_id: '',
+      cliente_nome: '',
+      propria: true,
+    })
+  }
   var porInstancia = {}
   try {
     var convs = $app.findRecordsByFilter('whatsapp_conversas', '', '-ultimaMensagemISO', 500, 0)
     for (var j = 0; j < convs.length; j++) {
-      var inst = convs[j].getString('instancia') || '(antigas sem instância)'
-      porInstancia[inst] = (porInstancia[inst] || 0) + 1
+      var inst2 = convs[j].getString('instancia') || '(antigas sem instância)'
+      porInstancia[inst2] = (porInstancia[inst2] || 0) + 1
     }
   } catch (_) {}
   return e.json(200, {
     ok: true,
-    padrao: 'iarx-service-desk',
+    propria: propria,
     clientes: clientes,
+    disponiveis: disponiveis,
     conversas_por_instancia: porInstancia,
   })
 })
