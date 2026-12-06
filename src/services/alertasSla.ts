@@ -10,6 +10,8 @@ export interface ConfigAlertas {
   destinatarios: string[]
   tipos: TipoAlerta[]
   enviarTecnicos: boolean
+  /** Notifica o WhatsApp do cliente quando o SLA do chamado dele vence (opt-in). */
+  notificarCliente: boolean
   /** Janela opcional "HH:MM-HH:MM" (America/Sao_Paulo). Vazio = sempre envia. */
   horario: string
 }

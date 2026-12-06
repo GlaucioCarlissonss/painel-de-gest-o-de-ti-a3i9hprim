@@ -43,6 +43,13 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
   function mensagemDe(chamado, tipo, restante) {
     const numero = String(chamado.getString('numero') || '')
     const cliente = String(chamado.getString('cliente') || '—')
+    if (tipo === 'cliente_vencido') {
+      return (
+        'Olá! Passando para avisar que o atendimento do chamado *' +
+        numero +
+        '* passou do prazo acordado e, por isso, está sendo priorizado pela nossa equipe agora. Pedimos desculpas pelo transtorno e avisaremos assim que for concluído. — Equipe IARX'
+      )
+    }
     if (tipo === 'vencido') {
       return (
         '⏰ *Alerta SLA IARX*\nO chamado *' +
@@ -166,6 +173,55 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
       return true
     }
   }
+  function registrarLogDireto(dados) {
+    // Registro de log sem chamado associado (teste manual / log direto).
+    try {
+      const r = new Record($app.findCollectionByNameOrId('alertas_sla_log'))
+      r.set('quandoISO', String(dados.quandoISO || '').slice(0, 19))
+      r.set('chamado', String(dados.chamado || '(teste)').slice(0, 40))
+      r.set('chamadoNumero', String(dados.chamadoNumero || '').slice(0, 20))
+      r.set('cliente', String(dados.cliente || '').slice(0, 120))
+      r.set('tipo', String(dados.tipo || '').slice(0, 20))
+      r.set(
+        'destinatario',
+        String(dados.destinatario || '')
+          .replace(/[^0-9]/g, '')
+          .slice(0, 20),
+      )
+      r.set('mensagem', String(dados.mensagem || '').slice(0, 580))
+      r.set('enviado', dados.enviado === true)
+      r.set('erro', String(dados.erro || '').slice(0, 380))
+      $app.save(r)
+    } catch (err) {
+      console.log('alertas_sla: falha ao registrar (direto): ' + err)
+    }
+  }
+  function telefoneDoCliente(nomeCliente) {
+    // Resolve o telefone do cliente a partir do nome (campo texto do chamado).
+    const nome = String(nomeCliente || '').trim()
+    if (!nome) return null
+    let cli = null
+    try {
+      cli = $app.findFirstRecordByData('clientes', 'nome', nome)
+    } catch (err) {
+      try {
+        const alvos = $app.findRecordsByFilter(
+          'clientes',
+          'nome ~ "' + nome.replace(/[^0-9A-Za-zÀ-ú .&\-'/()]/g, '') + '"',
+          '',
+          1,
+          0,
+        )
+        cli = alvos.length > 0 ? alvos[0] : null
+      } catch (err2) {
+        cli = null
+      }
+    }
+    if (!cli) return null
+    const tel = String(cli.getString('contato_telefone') || '').replace(/[^0-9]/g, '')
+    if (tel.length < 10 || tel.length > 15) return null
+    return tel
+  }
 
   // ---- 1) Segredos: sem eles nada é enviado (nem quebra). ----
   let url = ''
@@ -201,7 +257,7 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
     return
   }
 
-  // ---- 4) Destinatários e tipos. ----
+  // ---- 4) Destinatários, tipos e notificação ao cliente. ----
   const dests = listaDeConfig(cfg, 'destinatarios')
     .map(function (d) {
       return String(d || '').replace(/[^0-9]/g, '')
@@ -212,9 +268,16 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
   const tipos = listaDeConfig(cfg, 'tipos')
   const querRisco = tipos.indexOf('risco') !== -1
   const querVencido = tipos.indexOf('vencido') !== -1
-  if (dests.length === 0 || (!querRisco && !querVencido)) {
+  const notificaCliente = cfg.getBool('notificarCliente') === true
+  if (dests.length === 0 || (!querRisco && !querVencido && !notificaCliente)) {
     console.log('alertas_sla: sem destinatários válidos ou sem tipos escolhidos — nada a enviar')
     return
+  }
+  if (notificaCliente && !querVencido) {
+    console.log(
+      'alertas_sla: notificarCliente ativo, mas o tipo interno "vencido" está desligado — ' +
+        'a notificação ao cliente só acompanha chamados avaliados como vencidos',
+    )
   }
 
   // ---- 5) Chamados abertos com prazo: em risco (<20% restante) e vencidos. ----
@@ -260,15 +323,45 @@ cronAdd('alertas_sla_avaliar', '*/15 * * * *', () => {
     let tipo = ''
     if (vencido) tipo = querVencido ? 'vencido' : ''
     else if (emRisco) tipo = querRisco ? 'risco' : ''
-    if (!tipo) continue
 
-    const texto = mensagemDe(ch, tipo, textoRestante(prazoISO, agoraISO))
-    for (const num of dests) {
-      if (jaEnviado(ch.id, tipo, num)) continue
-      const r = enviarWhats(num, texto)
-      if (r.ok) enviados++
-      else falhas++
-      registrar(ch, tipo, num, texto, r.ok, r.erro, agoraISO)
+    // Alertas internos (equipe) — comportamento original, intocado.
+    if (tipo) {
+      const texto = mensagemDe(ch, tipo, textoRestante(prazoISO, agoraISO))
+      for (const num of dests) {
+        if (jaEnviado(ch.id, tipo, num)) continue
+        const r = enviarWhats(num, texto)
+        if (r.ok) enviados++
+        else falhas++
+        registrar(ch, tipo, num, texto, r.ok, r.erro, agoraISO)
+      }
+    }
+
+    // Notificação ao CLIENTE do chamado vencido (tipo dedicado, dedup própria).
+    // Independente dos destinatários internos; mesma janela e switch geral.
+    if (vencido && notificaCliente) {
+      const numCli = telefoneDoCliente(ch.getString('cliente'))
+      if (numCli) {
+        if (!jaEnviado(ch.id, 'cliente_vencido', numCli)) {
+          const textoCli = mensagemDe(ch, 'cliente_vencido', '')
+          const rc = enviarWhats(numCli, textoCli)
+          if (rc.ok) enviados++
+          else falhas++
+          registrar(ch, 'cliente_vencido', numCli, textoCli, rc.ok, rc.erro, agoraISO)
+        }
+      } else {
+        // Sem número cadastrado (ou cliente não encontrado): pula, sem erro.
+        registrarLogDireto({
+          quandoISO: agoraISO,
+          chamado: ch.id,
+          chamadoNumero: ch.getString('numero') || '',
+          cliente: ch.getString('cliente') || '',
+          tipo: 'cliente_vencido',
+          destinatario: '',
+          mensagem: '',
+          enviado: false,
+          erro: 'Sem telefone de WhatsApp cadastrado para o cliente.',
+        })
+      }
     }
   }
   if (enviados > 0 || falhas > 0) {
@@ -347,6 +440,7 @@ routerAdd('GET', '/backend/v1/alertas-sla/config', (e) => {
       destinatarios: listaSegura(cfg, 'destinatarios'),
       tipos: listaSegura(cfg, 'tipos'),
       enviarTecnicos: cfg.getBool('enviarTecnicos'),
+      notificarCliente: cfg.getBool('notificarCliente') === true,
       horario: cfg.getString('horario'),
     },
     segredosConfigurados: segredosOk,
@@ -426,6 +520,7 @@ routerAdd('PUT', '/backend/v1/alertas-sla/config', (e) => {
   cfg.set('ativo', dados.ativo === true)
   cfg.set('destinatarios', JSON.stringify(dests))
   cfg.set('tipos', JSON.stringify(tiposOk))
+  cfg.set('notificarCliente', dados.notificarCliente === true)
   cfg.set('horario', horario)
   try {
     $app.save(cfg)
@@ -439,6 +534,7 @@ routerAdd('PUT', '/backend/v1/alertas-sla/config', (e) => {
       destinatarios: listaSegura(cfg, 'destinatarios'),
       tipos: listaSegura(cfg, 'tipos'),
       enviarTecnicos: cfg.getBool('enviarTecnicos'),
+      notificarCliente: cfg.getBool('notificarCliente') === true,
       horario: cfg.getString('horario'),
     },
   })

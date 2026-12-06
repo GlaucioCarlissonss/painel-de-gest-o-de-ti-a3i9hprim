@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
 import LogoIarx from '@/components/LogoIarx'
+import { TelefonesClientes } from '@/pages/alertas/TelefonesClientes'
 import {
   carregarConfigAlertas,
   enviarTesteAlerta,
@@ -37,6 +38,7 @@ const ROTULO_TIPO_ALERTA: Record<string, string> = {
   risco: 'Em risco (< 20% do prazo)',
   vencido: 'Vencidos (prazo estourado)',
   teste: 'Teste manual',
+  cliente_vencido: 'Cliente — SLA vencido',
 }
 
 function dataCurta(iso: string | null | undefined): string {
@@ -231,6 +233,23 @@ export default function AlertasSlaAdmin() {
                 </div>
               </fieldset>
 
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label htmlFor="alertas-cliente">Notificar cliente sobre SLA vencido</Label>
+                  <p className="text-xs text-slate-500">
+                    Quando o SLA de um chamado vence, envia WhatsApp ao telefone cadastrado do
+                    cliente daquele chamado — uma única vez, com mensagem própria e cordial.
+                    Respeita a janela e o interruptor geral; o telefone vem do cadastro de clientes.
+                  </p>
+                </div>
+                <Switch
+                  id="alertas-cliente"
+                  checked={config.notificarCliente}
+                  onCheckedChange={(v) => void salvar({ ...config, notificarCliente: v })}
+                  disabled={salvando}
+                />
+              </div>
+
               <div className="space-y-1.5 max-w-xs">
                 <Label htmlFor="alertas-horario">Janela de envio (horário de Brasília)</Label>
                 <Input
@@ -328,6 +347,8 @@ export default function AlertasSlaAdmin() {
               </div>
             </div>
           </section>
+
+          <TelefonesClientes />
 
           {/* --------------------------- Log de envios --------------------------- */}
           <section

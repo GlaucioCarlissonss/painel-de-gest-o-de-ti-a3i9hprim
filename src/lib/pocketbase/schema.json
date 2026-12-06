@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T21:45:02.416Z",
+  "generatedAt": "2026-12-06T22:00:30.935Z",
   "collections": [
     {
       "name": "users",
@@ -1037,6 +1037,12 @@
         {
           "name": "tipos",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notificarCliente",
+          "type": "bool",
           "required": false,
           "system": false
         }
