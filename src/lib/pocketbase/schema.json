@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T02:28:21.726Z",
+  "generatedAt": "2026-12-06T18:55:49.856Z",
   "collections": [
     {
       "name": "users",
@@ -975,6 +975,24 @@
         {
           "name": "slides",
           "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "corPrimaria",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "corFundo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "logo",
+          "type": "file",
           "required": false,
           "system": false
         }

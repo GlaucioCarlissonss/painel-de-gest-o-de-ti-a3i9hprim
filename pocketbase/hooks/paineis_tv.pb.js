@@ -31,6 +31,13 @@
 // { bloco, filiaisSelecionadas[], tempoSegundos, ordem, ativo }. Cada slide
 // tem tempo próprio; slide sem tempo usa o intervalo global. Painel sem
 // "slides" deriva o carrossel de "blocos" (um slide por bloco).
+//
+// Personalização visual por painel (aditiva): corPrimaria, corFundo (hex
+// #RRGGBB) e logo (arquivo JPG/PNG/SVG, máx 2 MB). Painel sem cor gravada usa
+// os defaults (#4A7EB5 primária IARX, #0B1220 fundo) resolvidos no front.
+// Edição de logo: multipart/form-data (mesmo mecanismo dos anexos de locações)
+// — o corpo lê-se com e.requestInfo().body em JSON e o arquivo em
+// e.request.multipartForm; "removerLogo": true limpa o campo (set null).
 
 routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
   const a = e.auth
@@ -59,6 +66,9 @@ routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
       ativo: rec.getBool('ativo'),
       token: rec.getString('token'),
       ultimoAcesso: rec.getString('ultimoAcesso') || null,
+      corPrimaria: rec.getString('corPrimaria') || null,
+      corFundo: rec.getString('corFundo') || null,
+      logo: rec.getString('logo') || null,
       created: rec.getString('created'),
     })
   }
@@ -94,7 +104,8 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
   const intervalo =
     [10, 15, 30, 60].indexOf(dados.intervaloSegundos) !== -1 ? dados.intervaloSegundos : 15
   const slides = slidesValidos(dados.slides, intervalo)
-
+  const corPrimaria = corHexValida(dados.corPrimaria)
+  const corFundo = corHexValida(dados.corFundo)
   const rec = new Record($app.findCollectionByNameOrId('paineis_tv'))
   rec.set('nome', nome)
   rec.set('filial', filial)
@@ -106,6 +117,17 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
   rec.set('rodape', rodape)
   rec.set('token', $security.randomString(32))
   rec.set('ultimoAcesso', '')
+  if (corPrimaria) rec.set('corPrimaria', corPrimaria)
+  if (corFundo) rec.set('corFundo', corFundo)
+  const arquivoLogo = arquivoDeForm(e, 'logo')
+  if (arquivoLogo) {
+    try {
+      rec.set('logo', arquivoLogo)
+    } catch (errLogo) {
+      e.json(400, { ok: false, erro: 'Falha ao anexar a logo: ' + errLogo })
+      return
+    }
+  }
   try {
     $app.save(rec)
   } catch (err) {
@@ -126,6 +148,9 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
       ultimoAcesso: rec.getString('ultimoAcesso') || null,
       avisos: rec.getString('avisos'),
       rodape: rec.getString('rodape'),
+      corPrimaria: rec.getString('corPrimaria') || null,
+      corFundo: rec.getString('corFundo') || null,
+      logo: rec.getString('logo') || null,
       created: rec.getString('created'),
     },
   })
@@ -171,6 +196,13 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
       'slides',
       JSON.stringify(slidesValidos(dados.slides, rec.getInt('intervaloSegundos') || 15)),
     )
+  const corPrimaria = corHexValida(dados.corPrimaria)
+  if (corPrimaria) rec.set('corPrimaria', corPrimaria)
+  const corFundo = corHexValida(dados.corFundo)
+  if (corFundo) rec.set('corFundo', corFundo)
+  if (dados.removerLogo === true) rec.set('logo', null)
+  const arquivoLogo = arquivoDeForm(e, 'logo')
+  if (arquivoLogo) rec.set('logo', arquivoLogo)
   try {
     $app.save(rec)
   } catch (err) {
@@ -191,6 +223,9 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
       ultimoAcesso: rec.getString('ultimoAcesso') || null,
       avisos: rec.getString('avisos'),
       rodape: rec.getString('rodape'),
+      corPrimaria: rec.getString('corPrimaria') || null,
+      corFundo: rec.getString('corFundo') || null,
+      logo: rec.getString('logo') || null,
       created: rec.getString('created'),
     },
   })
@@ -257,6 +292,9 @@ routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
       ultimoAcesso: rec.getString('ultimoAcesso') || null,
       avisos: rec.getString('avisos'),
       rodape: rec.getString('rodape'),
+      corPrimaria: rec.getString('corPrimaria') || null,
+      corFundo: rec.getString('corFundo') || null,
+      logo: rec.getString('logo') || null,
       created: rec.getString('created'),
     },
   })
@@ -500,6 +538,10 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
       ativo: rec.getBool('ativo'),
       avisos: rec.getString('avisos'),
       rodape: rec.getString('rodape'),
+      corPrimaria: rec.getString('corPrimaria') || null,
+      corFundo: rec.getString('corFundo') || null,
+      logo: rec.getString('logo') || null,
+      logoUrl: rec.getString('logo') ? urlDeArquivo(rec, rec.getString('logo')) : null,
     },
     dados: {
       contagensPorStatus: contagensPorStatus,
