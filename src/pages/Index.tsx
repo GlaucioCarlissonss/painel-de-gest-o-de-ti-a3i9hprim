@@ -36,6 +36,7 @@ import {
   BadgeSla,
   BadgeStatusLocacao,
 } from '@/components/badgesOperacao'
+import { BlocoMetricasSla } from '@/pages/dashboard/BlocoMetricasSla'
 
 const MS_DIA = 86_400_000
 
@@ -233,6 +234,10 @@ export default function Index() {
           </div>
         </div>
       </section>
+
+      {/* 2b. Métricas de SLA — mesmas fórmulas/régua do slide da TV,
+          calculadas no cliente sobre os chamados do banco (realtime). */}
+      <BlocoMetricasSla chamados={chamados} />
 
       {/* 3. Fila de Atendimento (fila inteligente, próximos 3) */}
       <section
