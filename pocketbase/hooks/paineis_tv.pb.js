@@ -40,6 +40,38 @@
 // e.request.multipartForm; "removerLogo": true limpa o campo (set null).
 
 routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
+  // Helpers INLINE (obrigatório no JSVM: declarações de nível topo não são
+  // visíveis dentro dos callbacks).
+  function listaSegura(rec, campo) {
+    try {
+      const bruto = rec.getString(campo) || '[]'
+      const lista = JSON.parse(bruto)
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
+  function lerSlides(rec) {
+    try {
+      const bruto = rec.getString('slides') || '[]'
+      const lista = JSON.parse(bruto)
+      if (!Array.isArray(lista)) return []
+      const saida = []
+      for (const s of lista) {
+        if (!s || typeof s !== 'object') continue
+        saida.push({
+          bloco: typeof s.bloco === 'string' ? s.bloco : '',
+          filiaisSelecionadas: Array.isArray(s.filiaisSelecionadas) ? s.filiaisSelecionadas : [],
+          tempoSegundos: typeof s.tempoSegundos === 'number' ? s.tempoSegundos : 0,
+          ordem: typeof s.ordem === 'number' ? s.ordem : 0,
+          ativo: s.ativo !== false,
+        })
+      }
+      return saida
+    } catch (err) {
+      return []
+    }
+  }
   const a = e.auth
   const ehAdmin =
     !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
@@ -90,6 +122,40 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
     dados = {}
   }
   const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
+  function corHexValida(v) {
+    return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim())
+      ? v.trim().toUpperCase()
+      : null
+  }
+  function arquivoDeForm(ev, campo) {
+    try {
+      const arqs = ev.findUploadedFiles(campo)
+      if (arqs && arqs.length > 0) return arqs[0]
+    } catch (err) {
+      console.log('paineis_tv: falha ao ler o arquivo ' + campo + ': ' + err)
+    }
+    return null
+  }
+  function slidesValidos(entrada, intervaloDefault) {
+    const saida = []
+    if (!Array.isArray(entrada)) return saida
+    for (const s of entrada) {
+      if (!s || typeof s !== 'object') continue
+      if (BLOCOS_VALIDOS.indexOf(s.bloco) === -1) continue
+      saida.push({
+        bloco: s.bloco,
+        filiaisSelecionadas: Array.isArray(s.filiaisSelecionadas) ? s.filiaisSelecionadas : [],
+        tempoSegundos:
+          typeof s.tempoSegundos === 'number' && s.tempoSegundos >= 5 && s.tempoSegundos <= 600
+            ? Math.round(s.tempoSegundos)
+            : intervaloDefault,
+        ordem: typeof s.ordem === 'number' ? s.ordem : saida.length,
+        ativo: s.ativo !== false,
+      })
+    }
+    return saida
+  }
   let blocosEntrada = []
   if (Array.isArray(dados.blocos)) blocosEntrada = dados.blocos
   const blocos = blocosEntrada.filter((b) => BLOCOS_VALIDOS.indexOf(b) !== -1)
@@ -178,6 +244,56 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
     dados = {}
   }
   const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
+  function listaSegura(r, campo) {
+    try {
+      const lista = JSON.parse(r.getString(campo) || '[]')
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
+  function lerSlides(r) {
+    try {
+      const lista = JSON.parse(r.getString('slides') || '[]')
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
+  function slidesValidos(entrada, intervaloDefault) {
+    const saida = []
+    if (!Array.isArray(entrada)) return saida
+    for (const s of entrada) {
+      if (!s || typeof s !== 'object') continue
+      if (BLOCOS_VALIDOS.indexOf(s.bloco) === -1) continue
+      saida.push({
+        bloco: s.bloco,
+        filiaisSelecionadas: Array.isArray(s.filiaisSelecionadas) ? s.filiaisSelecionadas : [],
+        tempoSegundos:
+          typeof s.tempoSegundos === 'number' && s.tempoSegundos >= 5 && s.tempoSegundos <= 600
+            ? Math.round(s.tempoSegundos)
+            : intervaloDefault,
+        ordem: typeof s.ordem === 'number' ? s.ordem : saida.length,
+        ativo: s.ativo !== false,
+      })
+    }
+    return saida
+  }
+  function corHexValida(v) {
+    return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim())
+      ? v.trim().toUpperCase()
+      : null
+  }
+  function arquivoDeForm(ev, campo) {
+    try {
+      const arqs = ev.findUploadedFiles(campo)
+      if (arqs && arqs.length > 0) return arqs[0]
+    } catch (err) {
+      console.log('paineis_tv: falha ao ler o arquivo ' + campo + ': ' + err)
+    }
+    return null
+  }
   if (typeof dados.nome === 'string' && dados.nome.trim())
     rec.set('nome', dados.nome.trim().slice(0, 80))
   if (typeof dados.filial === 'string') rec.set('filial', dados.filial.trim().slice(0, 120))
@@ -304,6 +420,33 @@ routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
 // Devolve os metadados de exibição (nome, filial, blocos, intervalo, avisos,
 // rodapé) + os DADOS reais calculados dos blocos — nunca a lista de painéis.
 routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
+  // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
+  const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  function listaSegura(r, campo) {
+    try {
+      const lista = JSON.parse(r.getString(campo) || '[]')
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
+  function lerSlides(r) {
+    try {
+      const lista = JSON.parse(r.getString('slides') || '[]')
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
+  // URL pública do arquivo PocketBase: /api/files/{collectionId}/{recId}/{nome}
+  function urlDeArquivo(r, nome) {
+    try {
+      return '/api/files/' + r.collection().id + '/' + r.id + '/' + encodeURIComponent(nome)
+    } catch (err) {
+      console.log('paineis_tv: falha ao montar a URL da logo: ' + err)
+      return null
+    }
+  }
   const token = e.request.pathValue('token') || ''
   if (!token) {
     e.json(400, { ok: false, erro: 'Token ausente.' })

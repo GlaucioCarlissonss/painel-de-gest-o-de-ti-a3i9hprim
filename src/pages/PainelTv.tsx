@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { BarrasIarx, IARX } from '@/components/LogoIarx'
 import {
+  corFundoDe,
+  corPrimariaDe,
   exibirPainel,
   ROTULO_BLOCO,
   type ExibicaoTv,
@@ -24,6 +26,7 @@ import {
   type ChamadoRisco,
   type LocacaoAlerta,
 } from '@/services/paineisTv'
+import { corLegivelSobreFundo, hexParaRgba } from '@/lib/tvCores'
 import { cn } from '@/lib/utils'
 
 /** Token especial aceito pelo hook: devolve o primeiro painel ativo. */
@@ -129,6 +132,15 @@ export function PainelTv() {
   }, [tokenUrl])
 
   const painel = dados?.painel
+  // Logo personalizada do painel (URL /api/files/...); null = identidade IARX.
+  const logoUrl = useMemo(() => {
+    const bruto = painel?.logoUrl
+    if (!bruto) return null
+    return bruto.startsWith('http') ? bruto : `${window.location.origin}${bruto}`
+  }, [painel])
+  // Acentos em corPrimaria apenas quando o painel tem cor personalizada.
+  const usaPersonalizado = !!painel?.corPrimaria || !!painel?.corFundo
+  const primariaLegivel = corLegivelSobreFundo(corPrimariaDe(painel), corFundoDe(painel))
   // Slides ativos na ordem definida no gerenciador (normalizados no serviço:
   // painéis antigos viram um slide por bloco salvo, com o intervalo global).
   const slides = useMemo(() => painel?.slides ?? [], [painel])
@@ -165,6 +177,10 @@ export function PainelTv() {
 
   const corpoBloco = useCallback(
     (bloco: BlocoTv) => {
+      // Sem personalização de cor: mantém as classes de cor IARX originais.
+      // Com personalização: acentos usam corPrimaria/corFundo do painel.
+      const usaPersonalizado = !!painel?.corPrimaria || !!painel?.corFundo
+      const primariaLegivel = corLegivelSobreFundo(corPrimariaDe(painel), corFundoDe(painel))
       switch (bloco) {
         case 'atendimento': {
           const entradas = Object.entries(d?.contagensPorStatus ?? {}).filter(([, v]) => v > 0)
@@ -183,7 +199,11 @@ export function PainelTv() {
                       key={st}
                       rotulo={st}
                       valor={v}
-                      cor={CORES_STATUS[st] ?? IARX.azulClaro}
+                      cor={
+                        usaPersonalizado && (st === 'Em Atendimento' || !CORES_STATUS[st])
+                          ? primariaLegivel
+                          : (CORES_STATUS[st] ?? IARX.azulClaro)
+                      }
                     />
                   ))}
                 </div>
@@ -212,12 +232,14 @@ export function PainelTv() {
                             #{c.numero}
                           </span>
                           <span
-                            className={cn(
-                              'rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wide',
-                              c.estado === 'vencido'
-                                ? 'bg-iarx-vermelho/20 text-iarx-vermelho-claro'
-                                : 'bg-iarx-amarelo/20 text-iarx-amarelo',
-                            )}
+                            className="rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wide"
+                            style={{
+                              backgroundColor: hexParaRgba(
+                                c.estado === 'vencido' ? IARX.vermelho : primariaLegivel,
+                                0.2,
+                              ),
+                              color: c.estado === 'vencido' ? '#FCA5A5' : primariaLegivel,
+                            }}
                           >
                             {c.prioridade}
                           </span>
@@ -227,10 +249,11 @@ export function PainelTv() {
                         <p
                           className={cn(
                             'mt-1 text-lg font-bold',
-                            c.estado === 'vencido'
-                              ? 'text-iarx-vermelho-claro'
-                              : 'text-iarx-amarelo',
+                            c.estado === 'vencido' && 'text-iarx-vermelho-claro',
                           )}
+                          style={{
+                            color: c.estado === 'vencido' ? undefined : primariaLegivel,
+                          }}
                         >
                           {rotuloEstadoRisco(c)}
                         </p>
@@ -260,7 +283,17 @@ export function PainelTv() {
                       >
                         <div className="flex items-baseline gap-3">
                           <span className="text-2xl font-bold text-white">{l.cliente}</span>
-                          <span className="rounded-full bg-iarx-azul-claro/20 px-3 py-0.5 text-xs font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
+                          <span
+                            className="rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wide"
+                            style={
+                              usaPersonalizado
+                                ? {
+                                    backgroundColor: hexParaRgba(primariaLegivel, 0.2),
+                                    color: primariaLegivel,
+                                  }
+                                : undefined
+                            }
+                          >
                             {l.status}
                           </span>
                         </div>
@@ -313,7 +346,12 @@ export function PainelTv() {
             <div className="h-full">
               <p className="mb-3 text-lg text-slate-400">
                 <span className="font-bold text-white">{titulos.length}</span> título(s) em aberto ·{' '}
-                <span className="font-bold text-iarx-amarelo">{fmtBRL.format(totalValor)}</span>
+                <span
+                  className="font-bold"
+                  style={{ color: usaPersonalizado ? primariaLegivel : undefined }}
+                >
+                  {fmtBRL.format(totalValor)}
+                </span>
               </p>
               {titulos.length === 0 ? (
                 <p className="text-slate-500">Nenhum título em aberto.</p>
@@ -331,7 +369,13 @@ export function PainelTv() {
                         {t.tipo === 'pagar' ? 'A pagar' : 'A receber'} · {t.parte} · venc.{' '}
                         {t.vencimento}
                       </p>
-                      <p className="text-lg font-bold tabular-nums text-iarx-amarelo">
+                      <p
+                        className={cn(
+                          'text-lg font-bold tabular-nums',
+                          !usaPersonalizado && 'text-iarx-amarelo',
+                        )}
+                        style={{ color: usaPersonalizado ? primariaLegivel : undefined }}
+                      >
                         {fmtBRL.format(t.valor)}
                       </p>
                     </div>
@@ -370,7 +414,16 @@ export function PainelTv() {
                             f.slaSemaforo === 'ok' && 'text-iarx-verde',
                             f.slaSemaforo === 'atencao' && 'text-iarx-amarelo',
                             f.slaSemaforo === 'critico' && 'text-iarx-vermelho-claro',
+                            usaPersonalizado &&
+                              f.slaSemaforo !== 'critico' &&
+                              !f.slaSemaforo &&
+                              'text-slate-200',
                           )}
+                          style={
+                            usaPersonalizado && f.slaSemaforo === 'ok'
+                              ? { color: primariaLegivel }
+                              : undefined
+                          }
                         >
                           {f.slaPercentual}
                           <span className="text-sm font-semibold">%</span>
@@ -381,7 +434,15 @@ export function PainelTv() {
                       </p>
                       <p className="text-sm text-slate-300">
                         {f.chamadosAbertos} chamado(s) aberto(s) ·{' '}
-                        <span className="font-semibold text-iarx-azul-claro-claro">{f.status}</span>
+                        <span
+                          className={cn(
+                            'font-semibold',
+                            !usaPersonalizado && 'text-iarx-azul-claro-claro',
+                          )}
+                          style={{ color: usaPersonalizado ? primariaLegivel : undefined }}
+                        >
+                          {f.status}
+                        </span>
                       </p>
                     </div>
                   ))}
@@ -426,25 +487,44 @@ export function PainelTv() {
 
   return (
     <div
-      className="flex h-dvh flex-col bg-[#0B1220] text-slate-100"
-      style={{ colorScheme: 'dark' }}
+      className="flex h-dvh flex-col text-slate-100"
+      style={{
+        backgroundColor: corFundoDe(painel),
+        colorScheme: 'dark',
+      }}
     >
-      {/* Cabeçalho: identidade IARX + relógio ao vivo + data por extenso */}
+      {/* Cabeçalho: logo do painel (fallback IARX) + relógio vivo + data */}
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-8 py-4">
         <div className="flex items-center gap-3">
-          <BarrasIarx className="h-10 w-10" />
-          <div className="leading-tight">
-            <p className="text-2xl font-bold tracking-tight text-white">IARX</p>
-            <p className="text-xs font-medium text-slate-400">Service Desk · Gestão à Vista</p>
-          </div>
-          <div className="ml-6 border-l border-white/10 pl-6">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={`Logo ${painel.nome}`}
+              width={40}
+              height={40}
+              className="h-10 w-auto max-w-[220px] object-contain"
+            />
+          ) : (
+            <>
+              <BarrasIarx className="h-10 w-10" />
+              <div className="leading-tight">
+                <p className="text-2xl font-bold tracking-tight text-white">IARX</p>
+                <p className="text-xs font-medium text-slate-400">Service Desk · Gestão à Vista</p>
+              </div>
+            </>
+          )}
+          <div className={cn('border-l border-white/10 pl-6', !logoUrl && 'ml-6')}>
             <p className="text-3xl font-bold text-white">{painel.nome}</p>
             {painel.filial && <p className="text-sm text-slate-400">{painel.filial}</p>}
           </div>
         </div>
         <div className="text-right">
           <p
-            className="text-5xl font-bold tabular-nums text-iarx-amarelo"
+            className={cn(
+              'text-5xl font-bold tabular-nums',
+              !usaPersonalizado && 'text-iarx-amarelo',
+            )}
+            style={{ color: usaPersonalizado ? primariaLegivel : undefined }}
             role="timer"
             aria-live="off"
           >
@@ -470,8 +550,11 @@ export function PainelTv() {
             aria-label={ROTULO_BLOCO[slideAtual!.bloco]}
           >
             <div className="mb-4 flex items-center gap-2">
-              <RadioTower className="h-6 w-6 text-iarx-azul-claro-claro" aria-hidden />
-              <h2 className="text-2xl font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
+              <RadioTower className="h-6 w-6" style={{ color: primariaLegivel }} aria-hidden />
+              <h2
+                className="text-2xl font-bold uppercase tracking-wide"
+                style={{ color: primariaLegivel }}
+              >
                 {ROTULO_BLOCO[slideAtual!.bloco]}
               </h2>
             </div>
@@ -509,8 +592,11 @@ export function PainelTv() {
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
               <div
                 key={`${indice}-${tempoSlideAtual}`}
-                className="h-full rounded-full bg-iarx-amarelo"
-                style={{ animation: `tv-progress ${tempoSlideAtual}s linear forwards` }}
+                className={cn('h-full rounded-full', !usaPersonalizado && 'bg-iarx-amarelo')}
+                style={{
+                  backgroundColor: usaPersonalizado ? primariaLegivel : undefined,
+                  animation: `tv-progress ${tempoSlideAtual}s linear forwards`,
+                }}
               />
             </div>
             <div className="flex shrink-0 items-center gap-1.5" role="tablist" aria-label="Slides">
@@ -524,8 +610,9 @@ export function PainelTv() {
                   onClick={() => setIndice(i)}
                   className={cn(
                     'h-2.5 rounded-full transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-iarx-amarelo',
-                    i === indice ? 'w-6 bg-iarx-amarelo' : 'w-2.5 bg-white/20 hover:bg-white/40',
+                    i === indice ? 'w-6' : 'w-2.5 bg-white/20 hover:bg-white/40',
                   )}
+                  style={i === indice ? { backgroundColor: primariaLegivel } : undefined}
                 />
               ))}
             </div>
