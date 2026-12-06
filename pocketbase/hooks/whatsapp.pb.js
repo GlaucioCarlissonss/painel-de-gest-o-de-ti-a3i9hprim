@@ -112,6 +112,36 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   }
   var deMim = k.fromMe === true
 
+  // 4) QUEM PODE ENTRAR: mensagem de terceiro só vale se o número estiver
+  // autorizado na instância. Sem esta trava, qualquer pessoa que escreve no
+  // número vira lançamento (provado em 06/12: a auto-resposta de uma igreja
+  // criou despesa de R$ 1,00 na conta do dono).
+  // Autorizado = o próprio titular (fromMe) ou telefone da lista do secret
+  // WHATSAPP_TELEFONES_PERMITIDOS ("5583...,5584...").
+  var telefoneEntrada = String(k.remoteJid || '').split('@')[0]
+  if (!deMim) {
+    var permitidos = ''
+    try {
+      permitidos = $os.getenv('WHATSAPP_TELEFONES_PERMITIDOS') || ''
+    } catch (_) {
+      permitidos = ''
+    }
+    var naLista = false
+    var partesLista = permitidos.split(',')
+    for (var pl = 0; pl < partesLista.length; pl++) {
+      var soDigitos = String(partesLista[pl]).replace(/[^0-9]/g, '')
+      if (soDigitos !== '' && soDigitos === telefoneEntrada) naLista = true
+    }
+    if (!naLista) {
+      return e.json(200, {
+        ok: true,
+        ignorado: 'numero nao autorizado',
+        instancia: instancia,
+        telefone: telefoneEntrada,
+      })
+    }
+  }
+
   var msg = (dados.data && dados.data.message) || {}
   var texto = msg.conversation || ''
   if (!texto && msg.extendedTextMessage) texto = msg.extendedTextMessage.text || ''
