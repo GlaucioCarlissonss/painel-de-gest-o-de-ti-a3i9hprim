@@ -11,94 +11,84 @@
 // chamado pelo N8N com X-API-Key também. Rotas de conexão exigem superuser.
 //
 // JSVM: e.request.body é uma propriedade (ReadCloser), NÃO função — para ler o
-// corpo JSON de rotas routerAdd use e.requestInfo().body.
-
-const STATUS_CACHE = {
-  valor: null,
-  quando: 0,
-}
-const TTL_CACHE_MS = 15000
-
-const consultarEvolution = (caminho) => {
-  const urlBase = $os.getenv('WHATSAPP_EVOLUTION_URL') || ''
-  const chave = $os.getenv('WHATSAPP_EVOLUTION_KEY') || ''
-  const instancia = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
-  if (!urlBase || !chave) {
-    return { ok: false, erro: 'WhatsApp não configurado (Evolution API ausente nos segredos).' }
-  }
-  try {
-    const resposta = $http.send({
-      url: urlBase.replace(/\/$/, '') + caminho,
-      method: 'GET',
-      headers: { apikey: chave },
-      timeout: 12,
-    })
-    return { ok: true, dados: resposta.json }
-  } catch (err) {
-    return { ok: false, erro: String(err) }
-  }
-}
-
-// resolve o vínculo do cliente por ID (preferido) ou pelo nome (compat.)
-const resolverClienteId = (clienteIdInformado, nomeCliente) => {
-  const id = (clienteIdInformado || '').trim()
-  if (id) {
-    try {
-      return $app.findRecordById('clientes', id).id
-    } catch (err) {
-      // id inválido: cai no nome
-    }
-  }
-  const nome = (nomeCliente || '').trim()
-  if (!nome) return ''
-  try {
-    const encontrados = $app.findRecordsByFilter('clientes', 'nome = {:n}', '', 1, 0, { n: nome })
-    return encontrados.length > 0 ? encontrados[0].id : ''
-  } catch (err) {
-    return ''
-  }
-}
+// corpo JSON de rotas routerAdd use e.requestInfo().body. Helpers e constantes
+// de topo de arquivo NÃO são visíveis dentro dos callbacks (a JSVM roda cada
+// callback num pool separado): toda lógica fica inline no corpo do callback.
 
 routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
   const recebida = e.request.header.get('X-API-Key') || ''
   if (!recebida) return e.json(401, { ok: false, erro: 'Informe o header X-API-Key.' })
-  const agora = Date.now()
-  if (STATUS_CACHE.valor && agora - STATUS_CACHE.quando < TTL_CACHE_MS) {
-    return e.json(200, STATUS_CACHE.valor)
-  }
+  // Sem cache em escopo de topo (JSVM não enxerga declarações de topo dentro
+  // dos callbacks) — consulta a Evolution diretamente a cada chamada.
+  const urlBase = $os.getenv('WHATSAPP_EVOLUTION_URL') || ''
+  const chave = $os.getenv('WHATSAPP_EVOLUTION_KEY') || ''
   const instancia = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
-  const resultado = consultarEvolution('/instance/connectionState/' + instancia)
-  if (!resultado.ok) {
-    return e.json(200, { ok: true, conectado: false, detalhe: resultado.erro })
+  if (!urlBase || !chave) {
+    return e.json(200, {
+      ok: true,
+      conectado: false,
+      detalhe: 'WhatsApp não configurado (Evolution API ausente nos segredos).',
+    })
   }
-  const estado = (resultado.dados && resultado.dados.instance) || {}
-  STATUS_CACHE.valor = {
+  let dados = null
+  try {
+    const resposta = $http.send({
+      url: urlBase.replace(/\/$/, '') + '/instance/connectionState/' + instancia,
+      method: 'GET',
+      headers: { apikey: chave },
+      timeout: 12,
+    })
+    dados = resposta.json
+  } catch (err) {
+    return e.json(200, { ok: true, conectado: false, detalhe: String(err) })
+  }
+  const estado = (dados && dados.instance) || {}
+  const valor = {
     ok: true,
     conectado: estado.state === 'open',
     estado: estado.state || 'desconhecido',
     instancia: instancia,
   }
-  STATUS_CACHE.quando = agora
-  return e.json(200, STATUS_CACHE.valor)
+  try {
+    $cache.save('wa_status_cache', { valor: valor, quando: agora }, 15)
+  } catch (errCache) {
+    // cache indisponível: segue sem
+  }
+  return e.json(200, valor)
 })
 
 routerAdd('GET', '/backend/v1/whatsapp/qr', (e) => {
   const recebida = e.request.header.get('X-API-Key') || ''
   if (!recebida) return e.json(401, { ok: false, erro: 'Informe o header X-API-Key.' })
   const instancia = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
-  const conexao = consultarEvolution('/instance/connectionState/' + instancia)
-  const estado = conexao.ok && conexao.dados ? conexao.dados.instance || {} : {}
+  const urlBase = $os.getenv('WHATSAPP_EVOLUTION_URL') || ''
+  const chave = $os.getenv('WHATSAPP_EVOLUTION_KEY') || ''
+  if (!urlBase || !chave) {
+    return e.json(200, {
+      ok: false,
+      erro: 'WhatsApp não configurado (Evolution API ausente nos segredos).',
+    })
+  }
+  let estado = {}
+  try {
+    const conexao = $http.send({
+      url: urlBase.replace(/\/$/, '') + '/instance/connectionState/' + instancia,
+      method: 'GET',
+      headers: { apikey: chave },
+      timeout: 12,
+    })
+    estado = (conexao.json && conexao.json.instance) || {}
+  } catch (err) {
+    // segue para tentar gerar QR mesmo assim
+  }
   if (estado.state === 'open') {
     return e.json(200, { ok: true, conectado: true, mensagem: 'Instância já conectada.' })
   }
   try {
     $http.send({
-      url:
-        ($os.getenv('WHATSAPP_EVOLUTION_URL') || '').replace(/\/$/, '') +
-        '/instance/connect/' +
-        instancia,
+      url: urlBase.replace(/\/$/, '') + '/instance/connect/' + instancia,
       method: 'GET',
-      headers: { apikey: $os.getenv('WHATSAPP_EVOLUTION_KEY') || '' },
+      headers: { apikey: chave },
       timeout: 12,
     })
   } catch (err) {
@@ -155,8 +145,7 @@ routerAdd('POST', '/backend/v1/whatsapp/abrir-chamado', (e) => {
     return e.json(400, { ok: false, erro: "Informe 'cliente' ou 'telefone'." })
   }
 
-  // Resolve o cliente: telefone → cadastro (mais confiável no WhatsApp);
-  // senão nome; preferência final por clienteId explícito se vier.
+  // Resolve o cliente: clienteId explícito (preferido) → telefone → nome.
   let cliente = null
   const clienteIdInformado = texto('clienteId')
   if (clienteIdInformado) {
