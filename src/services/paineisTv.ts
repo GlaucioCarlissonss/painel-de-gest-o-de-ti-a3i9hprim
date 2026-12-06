@@ -177,7 +177,7 @@ export async function regenerarToken(id: string): Promise<PainelTv> {
  */
 export async function exibirPainel(token: string): Promise<ExibicaoTv> {
   try {
-    return (await pb.send(`/api/backend/v1/paineis-tv/exibir/${encodeURIComponent(token)}`, {
+    return (await pb.send(`/backend/v1/paineis-tv/exibir/${encodeURIComponent(token)}`, {
       method: 'GET',
     })) as ExibicaoTv
   } catch (e) {

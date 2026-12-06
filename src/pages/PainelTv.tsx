@@ -1,401 +1,470 @@
-// Painel TV — modo exibição em tela cheia para monitor/TV.
-// Blocos autorrotam a cada 15s (setInterval, limpo no unmount), relógio ao vivo
-// com data por extenso em pt-BR, fundo escuro e tipografia grande.
-// Fora do Layout do app: rota /tv sem sidebar nem header.
-// Onda 2: consome o estado compartilhado (AppDataContext) — mesma fonte das telas.
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Tv, X, Clock, AlertTriangle, CalendarClock, Boxes, CheckCircle } from 'lucide-react'
-import { PrioridadeChamado, Chamado, Locacao, fmtBRL } from '@/data/mockData'
-import { useAppData } from '@/state/AppDataContext'
+// Painel de Gestão à Vista (Painel TV) — tela pública /tv, sem login.
+// Padrão do projeto de referência STI.IARX: tela cheia em fundo escuro com
+// identidade IARX, relógio ao vivo e blocos que autorrotam a cada 15s com
+// barra de progresso. Os dados vêm SEMPRE da rota pública por token
+// GET /backend/v1/paineis-tv/exibir/{token} (backend já calcula tudo) —
+// nada de useAppData autenticado aqui.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MonitorPlay, RadioTower, AlertTriangle, RefreshCw } from 'lucide-react'
+import { BarrasIarx, IARX } from '@/components/LogoIarx'
 import {
-  ordenarFila,
-  slaStatusDe,
-  textoRestanteSLA,
-  tempoEspera,
-  alertasLocacao,
-} from '@/lib/regras'
+  exibirPainel,
+  ROTULO_BLOCO,
+  type ExibicaoTv,
+  type BlocoTv,
+  type ChamadoRisco,
+  type LocacaoAlerta,
+} from '@/services/paineisTv'
 import { cn } from '@/lib/utils'
-import LogoIarx from '@/components/LogoIarx'
 
-const ROTACAO_MS = 15_000
+/** Token especial aceito pelo hook: devolve o primeiro painel ativo. */
+const TOKEN_PADRAO = 'padrao'
+/** Intervalo de re-busca dos dados (mantém a TV fresca sem recarregar a página). */
+const MS_REBUSCA = 45_000
+/** Duração da animação da barra de progresso de rotação de cada bloco. */
+const DURACAO_BARRA = 15
 
-type BlocoId = 'prioridades' | 'fila' | 'sla' | 'locacoes'
-
-const BLOCOS: { id: BlocoId; titulo: string; subtitulo: string }[] = [
-  {
-    id: 'prioridades',
-    titulo: 'Chamados abertos por prioridade',
-    subtitulo: 'Visão geral da demanda',
-  },
-  {
-    id: 'fila',
-    titulo: 'Fila de atendimento do momento',
-    subtitulo: 'Ordenada por prioridade → tempo de espera → SLA mais curto',
-  },
-  { id: 'sla', titulo: 'SLA em risco', subtitulo: 'Contagem regressiva para o vencimento' },
-  {
-    id: 'locacoes',
-    titulo: 'Locações vencendo nos próximos 7 dias',
-    subtitulo: 'Renovações a confirmar',
-  },
-]
-
-const CORES_PRIORIDADE: Record<PrioridadeChamado, { bg: string; text: string; border: string }> = {
-  Alta: { bg: 'bg-red-950/60', text: 'text-red-300', border: 'border-red-800' },
-  Média: { bg: 'bg-amber-950/60', text: 'text-amber-300', border: 'border-amber-800' },
-  Baixa: { bg: 'bg-emerald-950/60', text: 'text-emerald-300', border: 'border-emerald-800' },
+const CORES_STATUS: Record<string, string> = {
+  Aberto: IARX.amarelo,
+  'Em Atendimento': IARX.azulClaro,
+  Escalonado: IARX.vermelho,
+  Resolvido: '#3FA45B',
+  Fechado: '#64748B',
 }
 
-function useRelogio() {
-  const [agora, setAgora] = useState(() => new Date())
+const fmtDataExtenso = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'long',
+  day: '2-digit',
+  month: 'long',
+  year: 'numeric',
+})
+
+const fmtHora = new Intl.DateTimeFormat('pt-BR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
+function rotuloEstadoRisco(c: ChamadoRisco): string {
+  if (c.estado === 'vencido') {
+    const min = Math.abs(c.restanteMin)
+    return min >= 60
+      ? `Vencido há ${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}min` : ''}`
+      : `Vencido há ${min}min`
+  }
+  return c.restanteMin >= 60
+    ? `Restam ${Math.floor(c.restanteMin / 60)}h${c.restanteMin % 60 ? ` ${c.restanteMin % 60}min` : ''}`
+    : `Restam ${Math.max(c.restanteMin, 0)}min`
+}
+
+function rotuloLocacao(l: LocacaoAlerta): string {
+  if (l.diasRestantes < 0) return `Vencida há ${Math.abs(l.diasRestantes)}d`
+  if (l.diasRestantes === 0) return 'Vence hoje'
+  return `Vence em ${l.diasRestantes}d`
+}
+
+/** Um bloco que autorrota: mostra um item por vez, com barra de progresso. */
+function BlocoRotativo<T>({
+  itens,
+  intervalo,
+  render,
+  vazio,
+}: {
+  itens: T[]
+  intervalo: number
+  render: (item: T, indice: number, total: number) => React.ReactNode
+  vazio: string
+}) {
+  const [indice, setIndice] = useState(0)
+  const total = itens.length
+
   useEffect(() => {
-    const t = setInterval(() => setAgora(new Date()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return agora
+    setIndice(0)
+  }, [itens])
+
+  useEffect(() => {
+    if (total <= 1) return
+    const t = window.setInterval(() => setIndice((i) => (i + 1) % total), intervalo * 1000)
+    return () => window.clearInterval(t)
+  }, [total, intervalo])
+
+  if (total === 0) {
+    return (
+      <div className="flex h-full items-center justify-center text-slate-500">
+        <span className="text-sm">{vazio}</span>
+      </div>
+    )
+  }
+  const atual = Math.min(indice, total - 1)
+  return (
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 flex flex-col justify-center">
+        {render(itens[atual], atual, total)}
+      </div>
+      {total > 1 && (
+        <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            key={`${atual}-${total}`}
+            className="h-full rounded-full bg-iarx-amarelo motion-reduce:animate-none"
+            style={{
+              width: total > 1 ? '100%' : '0%',
+              animation: `tv-progress ${intervalo}s linear forwards`,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Contador grande com rótulo (bloco "Chamados por status"). */
+function CartaoContagem({ rotulo, valor, cor }: { rotulo: string; valor: number; cor: string }) {
+  return (
+    <div
+      className="flex-1 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-center"
+      style={{ borderTop: `3px solid ${cor}` }}
+    >
+      <p className="text-4xl font-bold tabular-nums" style={{ color: cor }}>
+        {valor}
+      </p>
+      <p className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        {rotulo}
+      </p>
+    </div>
+  )
 }
 
 export default function PainelTv() {
-  const navigate = useNavigate()
-  const relogio = useRelogio()
-  const [indice, setIndice] = useState(0)
-  const { chamados, locacoes } = useAppData()
+  const [dados, setDados] = useState<ExibicaoTv | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [carregando, setCarregando] = useState(true)
+  const [agora, setAgora] = useState(() => new Date())
+  const tokenUrl = useMemo(() => {
+    const p = new URLSearchParams(window.location.search).get('t')
+    return p && p.trim() ? p.trim() : TOKEN_PADRAO
+  }, [])
+  const carregarRef = useRef<() => void>(() => {})
 
-  // Autorrotação dos blocos a cada 15s; timer limpo ao desmontar
+  const carregar = useCallback(async () => {
+    try {
+      const res = await exibirPainel(tokenUrl)
+      setDados(res)
+      setErro(null)
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao carregar o painel.')
+    } finally {
+      setCarregando(false)
+    }
+  }, [tokenUrl])
+
+  carregarRef.current = carregar
+
+  // Relógio ao vivo (1s).
   useEffect(() => {
-    const t = setInterval(() => {
-      setIndice((i) => (i + 1) % BLOCOS.length)
-    }, ROTACAO_MS)
-    return () => clearInterval(t)
+    const t = window.setInterval(() => setAgora(new Date()), 1000)
+    return () => window.clearInterval(t)
   }, [])
 
-  const dataExtenso = relogio.toLocaleDateString('pt-BR', {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  })
-  const hora = relogio.toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+  // Busca inicial + re-busca periódica dos dados (sem recarregar a página).
+  useEffect(() => {
+    carregarRef.current()
+    const t = window.setInterval(() => carregarRef.current(), MS_REBUSCA)
+    return () => window.clearInterval(t)
+  }, [tokenUrl])
 
-  const bloco = BLOCOS[indice]
+  const painel = dados?.painel
+  const blocosAtivos = useMemo(() => painel?.blocos ?? [], [painel])
+  const intervalo =
+    painel?.intervaloSegundos && painel.intervaloSegundos >= 5
+      ? painel.intervaloSegundos
+      : DURACAO_BARRA
+  const d = dados?.dados
 
-  const porPrioridade = useMemo(() => {
-    const abertos = chamados.filter((c) => c.status !== 'Resolvido' && c.status !== 'Fechado')
-    return (['Alta', 'Média', 'Baixa'] as const).map((p) => ({
-      prioridade: p,
-      quantidade: abertos.filter((c) => c.prioridade === p).length,
-    }))
-  }, [chamados])
-
-  const emRisco = useMemo(
-    () =>
-      chamados.filter(
-        (c) => c.status !== 'Resolvido' && c.status !== 'Fechado' && slaStatusDe(c) !== 'dentro',
-      ),
-    [chamados],
+  const corpoBloco = useCallback(
+    (bloco: BlocoTv) => {
+      switch (bloco) {
+        case 'atendimento': {
+          const entradas = Object.entries(d?.contagensPorStatus ?? {}).filter(([, v]) => v > 0)
+          const total = entradas.reduce((s, [, v]) => s + v, 0)
+          return (
+            <div className="h-full">
+              <p className="mb-3 text-sm text-slate-400">
+                Total de <span className="font-bold text-white">{total}</span> chamado(s) na fila
+              </p>
+              {entradas.length === 0 ? (
+                <p className="text-slate-500">Nenhum chamado aberto no momento. 🎉</p>
+              ) : (
+                <div className="flex flex-wrap gap-3">
+                  {entradas.map(([st, v]) => (
+                    <CartaoContagem
+                      key={st}
+                      rotulo={st}
+                      valor={v}
+                      cor={CORES_STATUS[st] ?? IARX.azulClaro}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        }
+        case 'sla':
+          return (
+            <BlocoRotativo
+              itens={d?.emRisco ?? []}
+              intervalo={intervalo}
+              vazio="Nenhum chamado em risco de SLA. Tudo dentro do prazo! ✔"
+              render={(c) => (
+                <div className="flex h-full flex-col justify-center">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-5xl font-bold tabular-nums text-white">#{c.numero}</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide',
+                        c.estado === 'vencido'
+                          ? 'bg-iarx-vermelho/20 text-iarx-vermelho-claro'
+                          : 'bg-iarx-amarelo/20 text-iarx-amarelo',
+                      )}
+                    >
+                      {c.prioridade}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-2xl font-semibold text-slate-100">{c.cliente}</p>
+                  <p className="mt-1 text-lg text-slate-400">{c.tipo}</p>
+                  <p
+                    className={cn(
+                      'mt-3 text-xl font-bold',
+                      c.estado === 'vencido' ? 'text-iarx-vermelho-claro' : 'text-iarx-amarelo',
+                    )}
+                  >
+                    {rotuloEstadoRisco(c)}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Item {(d?.emRisco.findIndex((x) => x.numero === c.numero) ?? 0) + 1} de{' '}
+                    {d?.emRisco.length ?? 0}
+                  </p>
+                </div>
+              )}
+            />
+          )
+        case 'locacoes':
+          return (
+            <BlocoRotativo
+              itens={d?.locacoesAlerta ?? []}
+              intervalo={intervalo}
+              vazio="Nenhuma locação vencendo nos próximos 7 dias."
+              render={(l) => (
+                <div className="flex h-full flex-col justify-center">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-4xl font-bold text-white">{l.cliente}</span>
+                    <span className="rounded-full bg-iarx-azul-claro/20 px-3 py-1 text-xs font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
+                      {l.status}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-2xl font-semibold text-iarx-amarelo">{l.equipamento}</p>
+                  <p className="mt-1 text-lg text-slate-400">Devolução: {l.dataFim}</p>
+                  <p
+                    className={cn(
+                      'mt-3 text-xl font-bold',
+                      l.diasRestantes < 0 ? 'text-iarx-vermelho-claro' : 'text-iarx-amarelo',
+                    )}
+                  >
+                    {rotuloLocacao(l)}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Item {(d?.locacoesAlerta.findIndex((x) => x.cliente === l.cliente) ?? 0) + 1} de{' '}
+                    {d?.locacoesAlerta.length ?? 0}
+                  </p>
+                </div>
+              )}
+            />
+          )
+        case 'avisos': {
+          const listaAvisos = (painel?.avisos ?? '')
+            .split('\n')
+            .map((a) => a.trim())
+            .filter(Boolean)
+          if (listaAvisos.length === 0)
+            return <p className="text-slate-500">Nenhum aviso cadastrado para este painel.</p>
+          return (
+            <BlocoRotativo
+              itens={listaAvisos}
+              intervalo={intervalo}
+              vazio=""
+              render={(a, i, t) => (
+                <div className="flex h-full flex-col justify-center">
+                  <p className="whitespace-pre-wrap break-words text-3xl font-semibold leading-snug text-white">
+                    {a}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Aviso {i + 1} de {t}
+                  </p>
+                </div>
+              )}
+            />
+          )
+        }
+        case 'financeiro': {
+          const titulos = d?.titulosAbertos ?? []
+          const totalValor = titulos.reduce((s, t) => s + (t.valor ?? 0), 0)
+          const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+          return (
+            <div className="h-full">
+              <p className="mb-3 text-sm text-slate-400">
+                <span className="font-bold text-white">{titulos.length}</span> título(s) em aberto ·{' '}
+                <span className="font-bold text-iarx-amarelo">{fmtBRL.format(totalValor)}</span>
+              </p>
+              {titulos.length === 0 ? (
+                <p className="text-slate-500">Nenhum título em aberto.</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {titulos.slice(0, 6).map((t, i) => (
+                    <div
+                      key={`${t.descricao}-${i}`}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+                    >
+                      <p className="truncate text-sm font-semibold text-slate-100">{t.descricao}</p>
+                      <p className="text-xs text-slate-400">
+                        {t.tipo === 'pagar' ? 'A pagar' : 'A receber'} · {t.parte} · venc.{' '}
+                        {t.vencimento}
+                      </p>
+                      <p className="text-sm font-bold tabular-nums text-iarx-amarelo">
+                        {fmtBRL.format(t.valor)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        }
+        case 'filiais': {
+          const filiais = d?.filiais ?? []
+          return (
+            <div className="h-full">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+                {filiais.slice(0, 9).map((f) => (
+                  <div
+                    key={f.nome}
+                    className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+                  >
+                    <p className="truncate text-sm font-semibold text-slate-100">{f.nome}</p>
+                    <p className="text-xs text-slate-400">
+                      {f.cidade} · {f.estado}
+                    </p>
+                    <p className="text-xs text-slate-300">
+                      {f.chamadosAbertos} chamado(s) aberto(s) ·{' '}
+                      <span className="font-semibold text-iarx-azul-claro-claro">{f.status}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+              {filiais.length === 0 && <p className="text-slate-500">Nenhuma filial cadastrada.</p>}
+            </div>
+          )
+        }
+      }
+    },
+    [d, painel, intervalo],
   )
 
-  const vencendo = useMemo(() => {
-    const alertas = alertasLocacao(locacoes)
-    const ids = new Set(alertas.locacoes.map((l) => l.id))
-    return locacoes.filter((l) => ids.has(l.id))
-  }, [locacoes])
+  if (erro) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#0B1220] p-8 text-center">
+        <BarrasIarx className="h-12 w-12" />
+        <AlertTriangle className="h-10 w-10 text-iarx-vermelho-claro" aria-hidden />
+        <h1 className="text-2xl font-bold text-white">Painel indisponível</h1>
+        <p className="max-w-md text-slate-400">{erro}</p>
+        <button
+          onClick={() => {
+            setCarregando(true)
+            carregar()
+          }}
+          className="inline-flex items-center gap-2 rounded-md bg-iarx-amarelo px-4 py-2 text-sm font-bold text-iarx-azul-marinho transition-colors hover:bg-iarx-amarelo-claro focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-iarx-amarelo"
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden /> Tentar novamente
+        </button>
+      </div>
+    )
+  }
+
+  if (carregando || !dados || !painel) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#0B1220]">
+        <BarrasIarx className="h-12 w-12 animate-pulse" />
+        <p className="text-sm text-slate-400">Carregando painel de gestão à vista…</p>
+      </div>
+    )
+  }
 
   return (
-    <div className="fixed inset-0 bg-[#0B1220] text-slate-100 overflow-y-auto font-sans antialiased">
-      {/* Barra superior: marca, relógio ao vivo e saída discreta */}
-      <header className="flex items-center justify-between gap-4 px-6 sm:px-10 py-4 border-b border-slate-800/80">
-        <div className="flex items-center gap-3 min-w-0">
-          <LogoIarx tonClaro subtitulo="Service Desk" />
-          <div className="min-w-0 border-l border-slate-700 pl-3">
-            <div className="text-xs sm:text-sm text-slate-400 capitalize truncate">
-              {dataExtenso}
-            </div>
+    <div
+      className="flex min-h-dvh flex-col bg-[#0B1220] text-slate-100"
+      style={{ colorScheme: 'dark' }}
+    >
+      {/* Cabeçalho: identidade IARX + relógio ao vivo + data por extenso */}
+      <header className="flex items-center justify-between border-b border-white/10 px-8 py-4">
+        <div className="flex items-center gap-3">
+          <BarrasIarx className="h-10 w-10" />
+          <div className="leading-tight">
+            <p className="text-2xl font-bold tracking-tight text-white">IARX</p>
+            <p className="text-xs font-medium text-slate-400">Service Desk · Gestão à Vista</p>
+          </div>
+          <div className="ml-6 border-l border-white/10 pl-6">
+            <p className="text-3xl font-bold text-white">{painel.nome}</p>
+            {painel.filial && <p className="text-sm text-slate-400">{painel.filial}</p>}
           </div>
         </div>
-        <div className="flex items-center gap-3 sm:gap-6">
-          <div className="flex items-center gap-2 text-3xl sm:text-4xl font-bold tabular-nums tracking-tight text-white">
-            <Clock className="w-6 h-6 sm:w-8 sm:h-8 text-iarx-amarelo" aria-hidden="true" />
-            {hora}
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="opacity-40 hover:opacity-100 transition-opacity p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
-            aria-label="Sair do modo TV e voltar ao dashboard"
-            title="Sair do modo TV"
+        <div className="text-right">
+          <p
+            className="text-5xl font-bold tabular-nums text-iarx-amarelo"
+            role="timer"
+            aria-live="off"
           >
-            <X className="w-5 h-5" />
-          </button>
+            {fmtHora.format(agora)}
+          </p>
+          <p className="text-sm capitalize text-slate-400">{fmtDataExtenso.format(agora)}</p>
         </div>
       </header>
 
-      {/* Título do bloco atual + indicadores de rotação */}
-      <div className="px-6 sm:px-10 pt-6 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {bloco.titulo}
-          </h1>
-          <p className="text-sm sm:text-base text-slate-400 mt-0.5">{bloco.subtitulo}</p>
-        </div>
-        <div className="flex items-center gap-2" role="tablist" aria-label="Blocos rotativos">
-          {BLOCOS.map((b, i) => (
-            <button
-              key={b.id}
-              type="button"
-              role="tab"
-              aria-selected={i === indice}
-              aria-label={`Mostrar bloco: ${b.titulo}`}
-              onClick={() => setIndice(i)}
-              className={cn(
-                'h-2.5 rounded-full transition-all',
-                i === indice ? 'w-8 bg-iarx-amarelo' : 'w-2.5 bg-slate-700 hover:bg-slate-600',
-              )}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Conteúdo do bloco ativo */}
-      <main className="px-6 sm:px-10 pb-8 min-h-[60vh]">
-        {bloco.id === 'prioridades' && <BlocoPrioridades itens={porPrioridade} />}
-        {bloco.id === 'fila' && <BlocoFila chamados={chamados} />}
-        {bloco.id === 'sla' && <BlocoSla emRisco={emRisco} />}
-        {bloco.id === 'locacoes' && <BlocoLocacoes vencendo={vencendo} />}
+      {/* Grade de blocos ativos (ordem definida no gerenciador admin) */}
+      <main
+        className={cn(
+          'grid min-h-0 flex-1 gap-4 p-4',
+          blocosAtivos.length <= 2 ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2',
+        )}
+        aria-live="polite"
+      >
+        {blocosAtivos.map((b) => (
+          <section
+            key={b}
+            className="flex min-h-[240px] flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 shadow-lg"
+            aria-label={ROTULO_BLOCO[b]}
+          >
+            <div className="mb-3 flex items-center gap-2">
+              <RadioTower className="h-4 w-4 text-iarx-azul-claro-claro" aria-hidden />
+              <h2 className="text-lg font-bold uppercase tracking-wide text-iarx-azul-claro-claro">
+                {ROTULO_BLOCO[b]}
+              </h2>
+            </div>
+            <div className="min-h-0 flex-1">{corpoBloco(b)}</div>
+          </section>
+        ))}
+        {blocosAtivos.length === 0 && (
+          <div className="col-span-full flex flex-col items-center justify-center gap-3 py-20 text-center">
+            <MonitorPlay className="h-12 w-12 text-slate-600" aria-hidden />
+            <p className="text-slate-400">
+              Este painel não tem blocos ativos. Configure-o em /admin/paineis-tv.
+            </p>
+          </div>
+        )}
       </main>
 
-      {/* Rodapé discreto */}
-      <footer className="px-6 sm:px-10 pb-6 text-xs text-slate-500 flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-iarx-amarelo animate-pulse" />
-          Dados do banco · rotação automática a cada 15s
-        </span>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="underline-offset-2 hover:underline opacity-60 hover:opacity-100 transition-opacity"
-        >
-          Sair do modo TV
-        </button>
-      </footer>
-    </div>
-  )
-}
-
-/* ---------------- Bloco A: chamados abertos por prioridade ---------------- */
-function BlocoPrioridades({
-  itens,
-}: {
-  itens: { prioridade: PrioridadeChamado; quantidade: number }[]
-}) {
-  const total = itens.reduce((acc, i) => acc + i.quantidade, 0)
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-4">
-      {itens.map(({ prioridade, quantidade }) => {
-        const cor = CORES_PRIORIDADE[prioridade]
-        return (
-          <div
-            key={prioridade}
-            className={cn(
-              'rounded-2xl border p-8 flex flex-col justify-between',
-              cor.bg,
-              cor.border,
-            )}
-          >
-            <div className={cn('text-xl font-semibold uppercase tracking-wide', cor.text)}>
-              Prioridade {prioridade}
-            </div>
-            <div className="text-7xl sm:text-8xl font-bold tabular-nums text-white leading-none mt-6">
-              {quantidade}
-            </div>
-            <div className="text-base text-slate-400 mt-3">
-              {quantidade === 0
-                ? 'nenhum chamado'
-                : quantidade === 1
-                  ? 'chamado aberto'
-                  : 'chamados abertos'}
-              {' · '}
-              {total > 0 ? Math.round((quantidade / total) * 100) : 0}% do total
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-/* ---------------- Bloco B: fila de atendimento com técnicos ---------------- */
-function BlocoFila({ chamados }: { chamados: Chamado[] }) {
-  const fila = useMemo(() => ordenarFila(chamados).slice(0, 5), [chamados])
-  return (
-    <div className="space-y-4 mt-4">
-      {fila.length === 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-2xl font-bold text-slate-300">
-          Nenhum chamado na fila
-        </div>
+      {painel.rodape && (
+        <footer className="border-t border-white/10 px-8 py-2 text-center text-sm text-slate-400">
+          {painel.rodape}
+        </footer>
       )}
-      {fila.map(({ chamado }, i) => (
-        <div
-          key={chamado.id}
-          className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4"
-        >
-          <div className="text-5xl font-bold text-slate-600 tabular-nums w-14 shrink-0">
-            {i + 1}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-lg font-bold text-iarx-azul-claro-claro">
-                {chamado.numero}
-              </span>
-              <span className="text-2xl font-bold text-white truncate">{chamado.cliente}</span>
-            </div>
-            <div className="text-base text-slate-400 mt-1">{chamado.tipo}</div>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <div
-              className={cn(
-                'w-11 h-11 rounded-full border text-sm font-bold flex items-center justify-center',
-                chamado.tecnico
-                  ? 'bg-iarx-azul-claro/30 text-iarx-azul-claro-claro border-iarx-azul-claro/40'
-                  : 'bg-slate-800 text-slate-400 border-slate-700',
-              )}
-            >
-              {chamado.tecnico ? iniciais(chamado.tecnico) : '—'}
-            </div>
-            <div className="text-left">
-              <div className="text-base font-semibold text-white">
-                {chamado.tecnico ?? 'Aguardando designação'}
-              </div>
-              <div className="text-xs text-slate-400">
-                na fila há {tempoEspera(chamado.aberturaISO)}
-              </div>
-            </div>
-          </div>
-        </div>
-      ))}
     </div>
   )
 }
-
-/* ---------------- Bloco C: SLA em risco com contagem regressiva ---------------- */
-function BlocoSla({ emRisco }: { emRisco: Chamado[] }) {
-  return (
-    <div className="space-y-4 mt-4">
-      {emRisco.length === 0 && (
-        <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-8 text-center">
-          <CheckCircle className="w-12 h-12 text-emerald-400 mx-auto" aria-hidden="true" />
-          <p className="text-2xl font-bold text-emerald-200 mt-3">Nenhum SLA em risco agora</p>
-        </div>
-      )}
-      {emRisco.map((c) => {
-        const status = slaStatusDe(c)
-        return (
-          <div
-            key={c.id}
-            className={cn(
-              'rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4',
-              status === 'vencido'
-                ? 'border-red-800 bg-red-950/40'
-                : 'border-amber-800 bg-amber-950/40',
-            )}
-          >
-            <AlertTriangle
-              className={cn(
-                'w-9 h-9 shrink-0',
-                status === 'vencido' ? 'text-red-400' : 'text-amber-400',
-              )}
-              aria-hidden="true"
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-mono text-lg font-bold text-slate-200">{c.numero}</span>
-                <span className="text-2xl font-bold text-white truncate">{c.cliente}</span>
-              </div>
-              <div className="text-base text-slate-300 mt-1 truncate">{c.descricao || c.tipo}</div>
-            </div>
-            <div className="text-right shrink-0">
-              <div
-                className={cn(
-                  'text-3xl sm:text-4xl font-bold tabular-nums',
-                  status === 'vencido' ? 'text-red-300' : 'text-amber-300',
-                )}
-              >
-                {textoRestanteSLA(c)}
-              </div>
-              <div className="text-sm text-slate-400 mt-0.5">
-                SLA · na fila há {tempoEspera(c.aberturaISO)}
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-/* ---------------- Bloco D: locações vencendo nos próximos 7 dias ---------------- */
-function BlocoLocacoes({ vencendo }: { vencendo: Locacao[] }) {
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4">
-      {vencendo.length === 0 && (
-        <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-8 text-center md:col-span-2">
-          <CheckCircle className="w-12 h-12 text-emerald-400 mx-auto" aria-hidden="true" />
-          <p className="text-2xl font-bold text-emerald-200 mt-3">
-            Nenhuma locação vencendo nos próximos 7 dias
-          </p>
-        </div>
-      )}
-      {vencendo.map((l) => (
-        <div key={l.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-2xl font-bold text-white truncate">{l.cliente}</span>
-            <span className="px-3 py-1 rounded-full text-sm font-semibold shrink-0 bg-amber-950/80 text-amber-300 border border-amber-800">
-              {statusVencimento(l)}
-            </span>
-          </div>
-          <div className="text-base text-slate-300 mt-2 flex items-center gap-2">
-            <Boxes className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
-            {l.equipamento}
-          </div>
-          <div className="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between text-base">
-            <span className="text-slate-400 inline-flex items-center gap-2">
-              <CalendarClock className="w-5 h-5" aria-hidden="true" />
-              Fim em {l.dataFim}
-            </span>
-            <span className="font-bold text-white tabular-nums">{fmtBRL(l.valorMensal)}/mês</span>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function iniciais(nome: string) {
-  return nome
-    .split(' ')
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
-}
-
-function statusVencimento(l: Locacao) {
-  if (l.status === 'Encerrado') return 'Encerrado'
-  const dias = diasRestantes(l)
-  if (dias < 0) return `vencida há ${Math.abs(dias)} dia(s)`
-  if (dias === 0) return 'vence hoje'
-  return `vence em ${dias} dia(s)`
-}
-
-function diasRestantes(l: Locacao) {
-  return Math.ceil(
-    (new Date(l.dataFim.split('/').reverse().join('-')).getTime() - HOJE.getTime()) / 86_400_000,
-  )
-}
-
-const HOJE = new Date('2025-06-10T09:00:00')

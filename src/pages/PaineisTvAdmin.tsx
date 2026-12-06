@@ -1,0 +1,521 @@
+// Gerenciador admin de Painéis de TV (rota /admin/paineis-tv, perfil admin).
+// Consome as rotas admin do hook paineis_tv.pb.js via src/services/paineisTv.ts
+// (pb.send): listar, criar, editar, excluir, regenerar token e copiar a URL
+// pública de exibição /tv?t=TOKEN.
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  MonitorPlay,
+  Plus,
+  Copy,
+  Check,
+  KeyRound,
+  Trash2,
+  Pencil,
+  Loader2,
+  RefreshCw,
+  Tv,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/state/AuthContext'
+import Layout from '@/components/Layout'
+import {
+  listarPaineis,
+  criarPainel,
+  editarPainel,
+  excluirPainel,
+  regenerarToken,
+  BLOCOS_VALIDOS,
+  ROTULO_BLOCO,
+  type PainelTv,
+  type BlocoTv,
+} from '@/services/paineisTv'
+import { cn } from '@/lib/utils'
+
+const INTERVALOS = [10, 15, 30, 60] as const
+
+interface FormPainel {
+  nome: string
+  filial: string
+  blocos: BlocoTv[]
+  intervaloSegundos: number
+  ativo: boolean
+  avisos: string
+  rodape: string
+}
+
+const FORM_VAZIO: FormPainel = {
+  nome: '',
+  filial: '',
+  blocos: ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais'],
+  intervaloSegundos: 15,
+  ativo: true,
+  avisos: '',
+  rodape: 'Service Desk IARX · Gestão à Vista',
+}
+
+/** URL de exibição absoluta de um painel (para copiar e abrir). */
+function urlDeExibicao(token: string): string {
+  return `${window.location.origin}/tv?t=${encodeURIComponent(token)}`
+}
+
+export default function PaineisTvAdmin() {
+  const navigate = useNavigate()
+  const { toast } = useToast()
+  const { usuario } = useAuth()
+  const [paineis, setPaineis] = useState<PainelTv[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [copiado, setCopiado] = useState<string | null>(null)
+
+  // Edição/criação
+  const [editandoId, setEditandoId] = useState<string | null>(null) // null = novo
+  const [form, setForm] = useState<FormPainel>(FORM_VAZIO)
+  const [dialogAberto, setDialogAberto] = useState(false)
+  const [excluindo, setExcluindo] = useState<PainelTv | null>(null)
+
+  const carregar = useCallback(async () => {
+    setCarregando(true)
+    setErro(null)
+    try {
+      setPaineis(await listarPaineis())
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao carregar os painéis.')
+    } finally {
+      setCarregando(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    carregar()
+  }, [carregar])
+
+  const abrirNovo = () => {
+    setEditandoId(null)
+    setForm(FORM_VAZIO)
+    setDialogAberto(true)
+  }
+
+  const abrirEdicao = (p: PainelTv) => {
+    setEditandoId(p.id)
+    setForm({
+      nome: p.nome,
+      filial: p.filial ?? '',
+      blocos: p.blocos?.length ? p.blocos : FORM_VAZIO.blocos,
+      intervaloSegundos: INTERVALOS.includes(p.intervaloSegundos as (typeof INTERVALOS)[number])
+        ? p.intervaloSegundos
+        : 15,
+      ativo: p.ativo,
+      avisos: p.avisos ?? '',
+      rodape: p.rodape ?? '',
+    })
+    setDialogAberto(true)
+  }
+
+  const salvar = async () => {
+    if (!form.nome.trim()) {
+      toast({ title: 'Informe o nome do painel.', variant: 'destructive' })
+      return
+    }
+    if (form.blocos.length === 0) {
+      toast({ title: 'Selecione ao menos um bloco para exibir.', variant: 'destructive' })
+      return
+    }
+    setSalvando(true)
+    try {
+      if (editandoId) {
+        await editarPainel(editandoId, form)
+        toast({ title: 'Painel atualizado!' })
+      } else {
+        await criarPainel(form)
+        toast({ title: 'Painel criado! Copie a URL de exibição para a TV.' })
+      }
+      setDialogAberto(false)
+      await carregar()
+    } catch (e) {
+      toast({
+        title: e instanceof Error ? e.message : 'Falha ao salvar o painel.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const alternarBloco = (b: BlocoTv, marcado: boolean) => {
+    setForm((f) => ({
+      ...f,
+      blocos: marcado ? [...f.blocos, b] : f.blocos.filter((x) => x !== b),
+    }))
+  }
+
+  const moverBloco = (b: BlocoTv, direcao: -1 | 1) => {
+    setForm((f) => {
+      const idx = f.blocos.indexOf(b)
+      const alvo = idx + direcao
+      if (idx < 0 || alvo < 0 || alvo >= f.blocos.length) return f
+      const nova = [...f.blocos]
+      ;[nova[idx], nova[alvo]] = [nova[alvo], nova[idx]]
+      return { ...f, blocos: nova }
+    })
+  }
+
+  const copiarUrl = async (p: PainelTv) => {
+    try {
+      await navigator.clipboard.writeText(urlDeExibicao(p.token))
+      setCopiado(p.id)
+      window.setTimeout(() => setCopiado((c) => (c === p.id ? null : c)), 2000)
+      toast({ title: 'URL de exibição copiada!' })
+    } catch {
+      toast({
+        title: 'Não foi possível copiar automaticamente.',
+        description: urlDeExibicao(p.token),
+      })
+    }
+  }
+
+  const regenerar = async (p: PainelTv) => {
+    try {
+      const atualizado = await regenerarToken(p.id)
+      setPaineis((lista) => lista.map((x) => (x.id === p.id ? atualizado : x)))
+      toast({
+        title: 'Token regenerado!',
+        description: 'A URL antiga parou de funcionar — copie e redistribua a nova.',
+      })
+    } catch (e) {
+      toast({
+        title: e instanceof Error ? e.message : 'Falha ao regenerar o token.',
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const confirmarExclusao = async () => {
+    if (!excluindo) return
+    try {
+      await excluirPainel(excluindo.id)
+      toast({ title: 'Painel excluído.' })
+      await carregar()
+    } catch (e) {
+      toast({
+        title: e instanceof Error ? e.message : 'Falha ao excluir o painel.',
+        variant: 'destructive',
+      })
+    } finally {
+      setExcluindo(null)
+    }
+  }
+
+  return (
+    <Layout>
+      <div className="mx-auto w-full max-w-5xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <MonitorPlay className="h-8 w-8 text-iarx-azul-claro" aria-hidden />
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">Painéis de TV</h1>
+              <p className="text-sm text-muted-foreground">
+                Gestão à vista para TVs de recepção — cadastre painéis e copie a URL de exibição.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={carregar} disabled={carregando}>
+              <RefreshCw className={cn('h-4 w-4', carregando && 'animate-spin')} aria-hidden />
+              Atualizar
+            </Button>
+            <Button onClick={abrirNovo}>
+              <Plus className="h-4 w-4" aria-hidden /> Novo painel
+            </Button>
+          </div>
+        </div>
+
+        {carregando ? (
+          <div className="flex items-center justify-center gap-3 rounded-lg border py-16 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Carregando painéis…
+          </div>
+        ) : erro ? (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm text-destructive">
+            {erro}
+          </div>
+        ) : paineis.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center text-muted-foreground">
+            <Tv className="h-10 w-10 opacity-40" aria-hidden />
+            <p>Nenhum painel cadastrado ainda. Crie o primeiro para exibir em uma TV.</p>
+            <Button variant="outline" onClick={abrirNovo}>
+              <Plus className="h-4 w-4" aria-hidden /> Criar painel
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {paineis.map((p) => (
+              <div
+                key={p.id}
+                className="rounded-xl border bg-card p-4 shadow-sm"
+                aria-label={`Painel ${p.nome}`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-bold">{p.nome}</h2>
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                          p.ativo
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-slate-500/15 text-slate-500',
+                        )}
+                      >
+                        {p.ativo ? 'Ativo' : 'Inativo'}
+                      </span>
+                      {p.filial && (
+                        <span className="text-xs text-muted-foreground">· {p.filial}</span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Blocos:{' '}
+                      {p.blocos?.length ? p.blocos.map((b) => ROTULO_BLOCO[b]).join(' → ') : '—'} ·
+                      Rotação: {p.intervaloSegundos}s
+                    </p>
+                    <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+                      /tv?t={p.token}
+                    </p>
+                    {p.ultimoAcesso && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Último acesso pela TV: {p.ultimoAcesso.replace('T', ' ').slice(0, 16)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="outline" onClick={() => copiarUrl(p)}>
+                      {copiado === p.id ? (
+                        <Check className="h-4 w-4 text-emerald-600" aria-hidden />
+                      ) : (
+                        <Copy className="h-4 w-4" aria-hidden />
+                      )}
+                      Copiar URL
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate(`/tv?t=${encodeURIComponent(p.token)}`)}
+                    >
+                      <Tv className="h-4 w-4" aria-hidden /> Pré-visualizar
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => regenerar(p)}>
+                      <KeyRound className="h-4 w-4" aria-hidden /> Regenerar token
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => abrirEdicao(p)}>
+                      <Pencil className="h-4 w-4" aria-hidden /> Editar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive hover:bg-destructive/10"
+                      onClick={() => setExcluindo(p)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden /> Excluir
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Diálogo criar/editar */}
+      <Dialog open={dialogAberto} onOpenChange={setDialogAberto}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editandoId ? 'Editar painel' : 'Novo painel de TV'}</DialogTitle>
+            <DialogDescription>
+              Defina o nome, os blocos exibidos (e a ordem), o intervalo de rotação, os avisos e o
+              rodapé. A URL de exibição é gerada automaticamente.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="painel-nome">Nome do painel *</Label>
+              <Input
+                id="painel-nome"
+                value={form.nome}
+                onChange={(e) => setForm((f) => ({ ...f, nome: e.target.value }))}
+                placeholder="Ex.: Recepção Matriz SP"
+                maxLength={80}
+                autoComplete="off"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="painel-filial">Filial (opcional)</Label>
+              <Input
+                id="painel-filial"
+                value={form.filial}
+                onChange={(e) => setForm((f) => ({ ...f, filial: e.target.value }))}
+                placeholder="Ex.: Matriz SP"
+                maxLength={120}
+                autoComplete="off"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Blocos exibidos (a ordem marcada define a exibição)</Label>
+              <div className="space-y-1.5 rounded-md border p-2">
+                {BLOCOS_VALIDOS.map((b) => {
+                  const idx = form.blocos.indexOf(b)
+                  const presente = idx >= 0
+                  return (
+                    <div key={b} className="flex items-center gap-2">
+                      <Checkbox
+                        id={`bloco-${b}`}
+                        checked={presente}
+                        onCheckedChange={(v) => alternarBloco(b, v === true)}
+                      />
+                      <Label
+                        htmlFor={`bloco-${b}`}
+                        className={cn('flex-1 cursor-pointer text-sm', !presente && 'opacity-60')}
+                      >
+                        {ROTULO_BLOCO[b]}
+                      </Label>
+                      {presente && (
+                        <span className="flex items-center gap-0.5">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            aria-label={`Subir bloco ${ROTULO_BLOCO[b]}`}
+                            disabled={idx === 0}
+                            onClick={() => moverBloco(b, -1)}
+                          >
+                            ↑
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            aria-label={`Descer bloco ${ROTULO_BLOCO[b]}`}
+                            disabled={idx === form.blocos.length - 1}
+                            onClick={() => moverBloco(b, 1)}
+                          >
+                            ↓
+                          </Button>
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="painel-intervalo">Intervalo de rotação</Label>
+              <select
+                id="painel-intervalo"
+                value={form.intervaloSegundos}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, intervaloSegundos: Number(e.target.value) }))
+                }
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {INTERVALOS.map((s) => (
+                  <option key={s} value={s}>
+                    {s} segundos
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="painel-avisos">Avisos (um por linha)</Label>
+              <Textarea
+                id="painel-avisos"
+                value={form.avisos}
+                onChange={(e) => setForm((f) => ({ ...f, avisos: e.target.value }))}
+                placeholder={
+                  'Ex.:\nTreinamento de SLA sexta-feira às 14h\nManutenção preventiva sábado'
+                }
+                rows={4}
+                maxLength={2000}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="painel-rodape">Rodapé</Label>
+              <Input
+                id="painel-rodape"
+                value={form.rodape}
+                onChange={(e) => setForm((f) => ({ ...f, rodape: e.target.value }))}
+                placeholder="Ex.: Service Desk IARX · Gestão à Vista"
+                maxLength={300}
+              />
+            </div>
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <div>
+                <Label htmlFor="painel-ativo">Painel ativo</Label>
+                <p className="text-xs text-muted-foreground">
+                  Painéis inativos não são exibidos na TV.
+                </p>
+              </div>
+              <Switch
+                id="painel-ativo"
+                checked={form.ativo}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, ativo: v }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogAberto(false)} disabled={salvando}>
+              Cancelar
+            </Button>
+            <Button onClick={salvar} disabled={salvando}>
+              {salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {editandoId ? 'Salvar alterações' : 'Criar painel'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmação de exclusão */}
+      <AlertDialog open={!!excluindo} onOpenChange={(aberto) => !aberto && setExcluindo(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir painel “{excluindo?.nome}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A URL de exibição desta TV parará de funcionar imediatamente. Esta ação não pode ser
+              desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90">
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Layout>
+  )
+}

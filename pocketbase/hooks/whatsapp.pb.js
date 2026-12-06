@@ -153,7 +153,10 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         0,
       )
       if (dup.length > 0) {
-        return e.json(200, { ok: true, duplicado: true, id: dup[0].id })
+        console.log(
+          'whatsapp: REENTREGA evento=' + evento + ' instancia=' + instancia + ' id=' + evolutionId,
+        )
+        return e.json(200, { ok: true, duplicado: true, evento: evento, id: dup[0].id })
       }
     } catch (_) {}
   }

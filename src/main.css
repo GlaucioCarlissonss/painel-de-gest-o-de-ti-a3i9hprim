@@ -229,6 +229,17 @@
     }
   }
 
+  @keyframes tv-progress {
+    /* Barra de progresso da rotação dos blocos do Painel de TV: preenche da esquerda
+       para a direita durante o intervalo de rotação (duração passada inline). */
+    from {
+      width: 0%;
+    }
+    to {
+      width: 100%;
+    }
+  }
+
   @keyframes spotlight {
     from {
       opacity: 0;
@@ -286,5 +297,9 @@
 
   .animate-spotlight {
     animation: spotlight 2s ease forwards;
+  }
+
+  .animate-tv-progress {
+    animation: tv-progress 15s linear forwards;
   }
 }
