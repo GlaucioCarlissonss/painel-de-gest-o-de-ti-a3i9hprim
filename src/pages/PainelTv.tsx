@@ -134,7 +134,7 @@ function CartaoContagem({ rotulo, valor, cor }: { rotulo: string; valor: number;
   )
 }
 
-export default function PainelTv() {
+export function PainelTv() {
   const [dados, setDados] = useState<ExibicaoTv | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)

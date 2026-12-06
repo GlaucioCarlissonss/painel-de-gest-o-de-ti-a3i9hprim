@@ -152,7 +152,7 @@ export async function editarPainel(id: string, dados: Partial<PainelTvEntrada>):
 /** Exclui o painel. */
 export async function excluirPainel(id: string): Promise<void> {
   try {
-    await pb.send(`/api/backend/v1/paineis-tv/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    await pb.send(`/backend/v1/paineis-tv/${encodeURIComponent(id)}`, { method: 'DELETE' })
   } catch (e) {
     throw traduzErro(e, 'Não foi possível excluir o painel')
   }

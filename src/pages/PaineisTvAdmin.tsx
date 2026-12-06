@@ -41,8 +41,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
-import { useAuth } from '@/state/AuthContext'
-import Layout from '@/components/Layout'
 import {
   listarPaineis,
   criarPainel,
@@ -86,7 +84,6 @@ function urlDeExibicao(token: string): string {
 export default function PaineisTvAdmin() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const { usuario } = useAuth()
   const [paineis, setPaineis] = useState<PainelTv[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
@@ -232,7 +229,7 @@ export default function PaineisTvAdmin() {
   }
 
   return (
-    <Layout>
+    <>
       <div className="mx-auto w-full max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -510,12 +507,18 @@ export default function PaineisTvAdmin() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90">
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault()
+                void confirmarExclusao()
+              }}
+            >
               Excluir
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Layout>
+    </>
   )
 }

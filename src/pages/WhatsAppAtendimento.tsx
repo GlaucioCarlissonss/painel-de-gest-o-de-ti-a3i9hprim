@@ -63,7 +63,7 @@ interface ConversaZap {
   naoLidas: number
   mensagens: MensagemZap[]
   /** Instância da Evolution que atende esta conversa: define por qual número responder. */
-  instancia: string
+  instancia?: string
 }
 
 /** Instância em que o app pode falar: a de um cliente, ou a própria do app. */
