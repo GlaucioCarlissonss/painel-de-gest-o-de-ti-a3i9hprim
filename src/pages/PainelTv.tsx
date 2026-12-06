@@ -339,27 +339,51 @@ export function PainelTv() {
           )
         }
         case 'filiais': {
-          const filiais = d?.filiais ?? []
+          const filiais = [...(d?.filiais ?? [])].sort((a, b) => a.slaPercentual - b.slaPercentual)
           return (
             <div className="h-full">
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-                {filiais.slice(0, 9).map((f) => (
-                  <div
-                    key={f.nome}
-                    className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
-                  >
-                    <p className="truncate text-sm font-semibold text-slate-100">{f.nome}</p>
-                    <p className="text-xs text-slate-400">
-                      {f.cidade} · {f.estado}
-                    </p>
-                    <p className="text-xs text-slate-300">
-                      {f.chamadosAbertos} chamado(s) aberto(s) ·{' '}
-                      <span className="font-semibold text-iarx-azul-claro-claro">{f.status}</span>
-                    </p>
-                  </div>
-                ))}
-              </div>
-              {filiais.length === 0 && <p className="text-slate-500">Nenhuma filial cadastrada.</p>}
+              <p className="mb-3 text-sm text-slate-400">
+                SLA cumprido por filial (chamados encerrados no prazo) ·{' '}
+                <span className="font-semibold text-slate-300">
+                  <span className="text-iarx-verde">≥ 90%</span> ·{' '}
+                  <span className="text-iarx-amarelo">70–89%</span> ·{' '}
+                  <span className="text-iarx-vermelho-claro">&lt; 70%</span>
+                </span>
+              </p>
+              {filiais.length === 0 ? (
+                <p className="text-slate-500">Nenhuma filial cadastrada.</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+                  {filiais.slice(0, 9).map((f) => (
+                    <div
+                      key={f.nome}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-100">{f.nome}</p>
+                        <p
+                          className={cn(
+                            'shrink-0 text-3xl font-bold tabular-nums',
+                            f.slaSemaforo === 'ok' && 'text-iarx-verde',
+                            f.slaSemaforo === 'atencao' && 'text-iarx-amarelo',
+                            f.slaSemaforo === 'critico' && 'text-iarx-vermelho-claro',
+                          )}
+                        >
+                          {f.slaPercentual}
+                          <span className="text-sm font-semibold">%</span>
+                        </p>
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        {f.cidade} · {f.estado}
+                      </p>
+                      <p className="text-xs text-slate-300">
+                        {f.chamadosAbertos} chamado(s) aberto(s) ·{' '}
+                        <span className="font-semibold text-iarx-azul-claro-claro">{f.status}</span>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )
         }

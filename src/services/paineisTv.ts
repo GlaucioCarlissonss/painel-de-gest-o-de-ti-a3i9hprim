@@ -72,6 +72,14 @@ export interface FilialTv {
   estado: string
   status: string
   chamadosAbertos: number
+  /** % de chamados encerrados da filial resolvidos dentro do prazo (0–100). */
+  slaPercentual: number
+  /** Total de chamados encerrados considerados no cálculo do SLA. */
+  slaTotal: number
+  /** Quantos desses foram cumpridos no prazo. */
+  slaNoPrazo: number
+  /** Semáforo calculado: >=90 ok, 70–89 atencao, <70 critico. */
+  slaSemaforo: 'ok' | 'atencao' | 'critico'
 }
 
 export interface TituloAberto {

@@ -322,13 +322,40 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   const titulosAbertos = []
   let filiais = []
 
-  // Chamados: contagem por status + SLA em risco (limite 12 linhas por bloco).
+  // Chamados: contagem por status + SLA em risco (limite 12 linhas por bloco) +
+  // acumuladores por CLIENTE para o SLA por filial do bloco "Filiais".
+  const slaPorCliente = {}
   try {
     const chamados = $app.findRecordsByFilter('chamados', '', '-aberturaISO', 500, 0)
     for (const c of chamados) {
       const st = c.getString('status')
       if (contagensPorStatus[st] !== undefined) contagensPorStatus[st]++
-      if (st !== 'Resolvido' && st !== 'Fechado') {
+      const clienteCh = c.getString('cliente') || '—'
+      if (st === 'Resolvido' || st === 'Fechado') {
+        // Chamado encerrado: conta no SLA da filial — resolvido dentro do prazo
+        // ISO quando existe evento de resolução/fechamento na timeline antes do
+        // prazo; sem evento, considera cumprido (o prazo era a meta).
+        const prazoMs = new Date(c.getString('prazoISO') || '').getTime() || 0
+        let resolvidoMs = 0
+        try {
+          const tl = JSON.parse(c.getString('timeline') || '[]')
+          if (Array.isArray(tl)) {
+            for (let i = tl.length - 1; i >= 0; i--) {
+              const ev = tl[i]
+              if (ev && (ev.tipo === 'resolucao' || ev.tipo === 'fechamento') && ev.dataHora) {
+                resolvidoMs = new Date(ev.dataHora).getTime() || 0
+                break
+              }
+            }
+          }
+        } catch (eTl) {
+          resolvidoMs = 0
+        }
+        const noPrazo = prazoMs > 0 && (resolvidoMs === 0 || resolvidoMs <= prazoMs)
+        if (!slaPorCliente[clienteCh]) slaPorCliente[clienteCh] = { total: 0, noPrazo: 0 }
+        slaPorCliente[clienteCh].total++
+        if (noPrazo) slaPorCliente[clienteCh].noPrazo++
+      } else {
         const prazo = c.getString('prazoISO') || ''
         const agoraMs = Date.now()
         const restante = prazo ? new Date(prazo).getTime() - agoraMs : 0
@@ -382,18 +409,33 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
     console.log('paineis_tv: falha ao ler locacoes: ' + errLc)
   }
 
-  // Filiais para o rodapé/ticker (nome, cidade, status, chamados abertos).
+  // Filiais para o rodapé/ticker (nome, cidade, status, chamados abertos) —
+  // agora com o SLA da filial já calculado no backend. O agrupamento é pelo
+  // CLIENTE da filial (chamados não têm campo de filial; o cliente identifica
+  // a unidade no mesmo modelo do mapa de filiais). Regra semáforo:
+  // >= 90 verde, 70–89 amarelo, < 70 vermelho; 0 chamados → 100% e "ok".
   try {
     const fil = $app.findRecordsByFilter('filiais', '', 'nome', 50, 0)
     for (const f of fil) {
+      const acc = slaPorCliente[f.getString('cliente')]
+      const total = acc ? acc.total : 0
+      const noPrazo = acc ? acc.noPrazo : 0
+      const percentual = total > 0 ? Math.round((noPrazo / total) * 100) : 100
+      const semaforo =
+        total === 0 ? 'ok' : percentual >= 90 ? 'ok' : percentual >= 70 ? 'atencao' : 'critico'
       filiais.push({
         nome: f.getString('nome'),
         cidade: f.getString('cidade'),
         estado: f.getString('estado'),
         status: f.getString('status'),
         chamadosAbertos: f.getInt('chamadosAbertos'),
+        slaPercentual: percentual,
+        slaTotal: total,
+        slaNoPrazo: noPrazo,
+        slaSemaforo: semaforo,
       })
     }
+    filiais.sort((a, b) => a.slaPercentual - b.slaPercentual)
   } catch (errFi) {
     console.log('paineis_tv: falha ao ler filiais: ' + errFi)
     filiais = []

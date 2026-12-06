@@ -47,6 +47,9 @@ export default {
           'vermelho-claro': '#E8696B',
           'vermelho-escuro': '#A81F22',
         },
+        /* Verde do semáforo de SLA (o bloco de filiais do painel TV usa no >= 90%).
+           O restante da escala genérica de verde fica intacto. */
+        'iarx-verde': '#3FA45B',
         /* Rebranding: a escala genérica `blue` do Tailwind é remapeada para os
            azuis IARX, cobrindo os usos existentes (botões, links, badges) sem
            tocar nos semáforos de SLA (vermelho/verde/âmbar ficam intactos). */
