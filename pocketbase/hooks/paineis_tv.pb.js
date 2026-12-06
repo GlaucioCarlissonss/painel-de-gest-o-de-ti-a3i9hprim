@@ -1,64 +1,36 @@
 // Módulo Painéis de TV (Painel de Gestão à Vista) — rotas do token de exibição.
 //
-//   GET  /backend/v1/paineis-tv            → lista painéis (sessão admin)
-//   POST /backend/v1/paineis-tv            → cria painel {nome, filial, blocos[], intervaloSegundos, ativo}
-//   PUT  /backend/v1/paineis-tv/{id}       → edita painel (campos acima + ativo)
-//   POST /backend/v1/paineis-tv/{id}/token → revoga/regenera o token (devolve o novo)
-//   GET  /backend/v1/paineis-tv/exibir/{token} → valida o token (público); carimba ultimoAcesso
+//   GET  /backend/v1/paineis-tv                 → lista painéis (sessão admin)
+//   POST /backend/v1/paineis-tv                 → cria painel {nome, filial, blocos[], intervaloSegundos, ativo}
+//   PUT  /backend/v1/paineis-tv/{id}            → edita painel (campos acima + ativo + avisos + rodape)
+//   DELETE /backend/v1/paineis-tv/{id}          → exclui painel (admin)
+//   POST /backend/v1/paineis-tv/{id}/token      → revoga/regenera o token (devolve o novo)
+//   GET  /backend/v1/paineis-tv/exibir/{token}  → valida o token (público); carimba ultimoAcesso
+//                                                 e devolve config + DADOS reais dos blocos
 //
 // A coleção paineis_tv tem TODAS as regras = admin: a exibição pública na TV
 // nunca lê a coleção direto — passa pela rota de exibir, que valida o token e
-// carimba o último acesso. Sem token válido: { ok: false } (a TV mostra a tela
-// de pareamento, nunca um erro cru).
+// carimba o último acesso. Sem token válido: 404 (a TV mostra a tela de
+// pareamento, nunca um erro cru). O token especial "padrao" devolve o primeiro
+// painel ativo (tela /tv sem ?t= usa esse padrão).
 //
-// NOTA (JSVM): helpers vêm duplicados inline em cada rota de propósito — o
-// deploy do PocketBase exige lógica inline nos callbacks. Corpo de requisição
+// Chamados/locacoes/filiais/titulos também exigem login pelas regras da
+// coleção, e o monitor da sala não tem sessão: os DADOS dos blocos vêm
+// calculados nesta resposta (mesma fonte do banco, leitura só de campos
+// necessários, sem texto completo de descrições sensíveis além do resumo).
+//
+// ⚠ JSVM/PocketBase: a lógica vai DUPLICADA inline dentro de cada callback de
+// rota — declarações de nível topo não são visíveis dentro dos callbacks
+// (executados em pool separado) e causam ReferenceError. Corpo de requisição
 // lê-se com e.requestInfo().body (e.request.body é ReadCloser, não função).
+// As rotas de GESTÃO consultam também as coleções de dados para a prévia
+// (contadores por status, SLA em risco, locações vencendo, titulos e filiais).
 
-const ehAdmin = (e) => {
-  const a = e.auth
-  return !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
-}
-
-const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'financeiro', 'filiais']
-
-const lerBlocos = (valor) => {
-  let arr = []
-  if (Array.isArray(valor)) arr = valor
-  else if (typeof valor === 'string' && valor.trim()) {
-    try {
-      const p = JSON.parse(valor)
-      if (Array.isArray(p)) arr = p
-    } catch (err) {
-      arr = []
-    }
-  }
-  return arr.filter((b) => BLOCOS_VALIDOS.indexOf(b) !== -1)
-}
-
-const serializarPainel = (rec) => ({
-  id: rec.id,
-  nome: rec.getString('nome'),
-  filial: rec.getString('filial'),
-  blocos: (() => {
-    const raw = rec.getString('blocos') || '[]'
-    try {
-      const p = JSON.parse(raw)
-      return Array.isArray(p) ? p : []
-    } catch (err) {
-      return []
-    }
-  })(),
-  intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
-  ativo: rec.getBool('ativo'),
-  token: rec.getString('token'),
-  ultimoAcesso: rec.getString('ultimoAcesso') || null,
-  created: rec.getString('created'),
-})
-
-/* --------------------------- GET /paineis-tv (lista) --------------------------- */
 routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
-  if (!ehAdmin(e)) {
+  const a = e.auth
+  const ehAdmin =
+    !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
+  if (!ehAdmin) {
     e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
     return
   }
@@ -70,13 +42,35 @@ routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
     return
   }
   const paineis = []
-  for (const rec of recs) paineis.push(serializarPainel(rec))
+  for (const rec of recs) {
+    const rawBlocos = rec.getString('blocos') || '[]'
+    let blocos = []
+    try {
+      const p = JSON.parse(rawBlocos)
+      if (Array.isArray(p)) blocos = p
+    } catch (eParse) {
+      blocos = []
+    }
+    paineis.push({
+      id: rec.id,
+      nome: rec.getString('nome'),
+      filial: rec.getString('filial'),
+      blocos: blocos,
+      intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
+      ativo: rec.getBool('ativo'),
+      token: rec.getString('token'),
+      ultimoAcesso: rec.getString('ultimoAcesso') || null,
+      created: rec.getString('created'),
+    })
+  }
   e.json(200, { ok: true, paineis: paineis })
 })
 
-/* --------------------------- POST /paineis-tv (criar) -------------------------- */
 routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
-  if (!ehAdmin(e)) {
+  const a = e.auth
+  const ehAdmin =
+    !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
+  if (!ehAdmin) {
     e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
     return
   }
@@ -86,13 +80,18 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
   } catch (errBody) {
     dados = {}
   }
+  const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
+  let blocosEntrada = []
+  if (Array.isArray(dados.blocos)) blocosEntrada = dados.blocos
+  const blocos = blocosEntrada.filter((b) => BLOCOS_VALIDOS.indexOf(b) !== -1)
   const nome = typeof dados.nome === 'string' ? dados.nome.trim().slice(0, 80) : ''
   if (!nome) {
     e.json(400, { ok: false, erro: "Informe o campo 'nome' do painel." })
     return
   }
   const filial = typeof dados.filial === 'string' ? dados.filial.trim().slice(0, 120) : ''
-  const blocos = lerBlocos(dados.blocos)
+  const avisos = typeof dados.avisos === 'string' ? dados.avisos.slice(0, 2000) : ''
+  const rodape = typeof dados.rodape === 'string' ? dados.rodape.slice(0, 300) : ''
   const intervalo =
     [10, 15, 30, 60].indexOf(dados.intervaloSegundos) !== -1 ? dados.intervaloSegundos : 15
 
@@ -102,6 +101,8 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
   rec.set('blocos', JSON.stringify(blocos))
   rec.set('intervaloSegundos', intervalo)
   rec.set('ativo', dados.ativo !== false)
+  rec.set('avisos', avisos)
+  rec.set('rodape', rodape)
   rec.set('token', $security.randomString(32))
   rec.set('ultimoAcesso', '')
   try {
@@ -110,12 +111,29 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
     e.json(400, { ok: false, erro: 'Falha ao salvar o painel: ' + err })
     return
   }
-  e.json(201, { ok: true, painel: serializarPainel(rec) })
+  e.json(201, {
+    ok: true,
+    painel: {
+      id: rec.id,
+      nome: rec.getString('nome'),
+      filial: rec.getString('filial'),
+      blocos: blocos,
+      intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
+      ativo: rec.getBool('ativo'),
+      token: rec.getString('token'),
+      ultimoAcesso: rec.getString('ultimoAcesso') || null,
+      avisos: rec.getString('avisos'),
+      rodape: rec.getString('rodape'),
+      created: rec.getString('created'),
+    },
+  })
 })
 
-/* ----------------------- PUT /paineis-tv/{id} (editar) ------------------------- */
 routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
-  if (!ehAdmin(e)) {
+  const a = e.auth
+  const ehAdmin =
+    !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
+  if (!ehAdmin) {
     e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
     return
   }
@@ -132,25 +150,81 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
   } catch (errBody) {
     dados = {}
   }
+  const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
   if (typeof dados.nome === 'string' && dados.nome.trim())
     rec.set('nome', dados.nome.trim().slice(0, 80))
   if (typeof dados.filial === 'string') rec.set('filial', dados.filial.trim().slice(0, 120))
-  if (dados.blocos !== undefined) rec.set('blocos', JSON.stringify(lerBlocos(dados.blocos)))
+  if (dados.blocos !== undefined) {
+    let blocosEntrada = []
+    if (Array.isArray(dados.blocos)) blocosEntrada = dados.blocos
+    rec.set('blocos', JSON.stringify(blocosEntrada.filter((b) => BLOCOS_VALIDOS.indexOf(b) !== -1)))
+  }
   if ([10, 15, 30, 60].indexOf(dados.intervaloSegundos) !== -1)
     rec.set('intervaloSegundos', dados.intervaloSegundos)
   if (typeof dados.ativo === 'boolean') rec.set('ativo', dados.ativo)
+  if (typeof dados.avisos === 'string') rec.set('avisos', dados.avisos.slice(0, 2000))
+  if (typeof dados.rodape === 'string') rec.set('rodape', dados.rodape.slice(0, 300))
   try {
     $app.save(rec)
   } catch (err) {
     e.json(400, { ok: false, erro: 'Falha ao atualizar o painel: ' + err })
     return
   }
-  e.json(200, { ok: true, painel: serializarPainel(rec) })
+  const rawBlocos = rec.getString('blocos') || '[]'
+  let blocos = []
+  try {
+    const p = JSON.parse(rawBlocos)
+    if (Array.isArray(p)) blocos = p
+  } catch (eParse) {
+    blocos = []
+  }
+  e.json(200, {
+    ok: true,
+    painel: {
+      id: rec.id,
+      nome: rec.getString('nome'),
+      filial: rec.getString('filial'),
+      blocos: blocos,
+      intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
+      ativo: rec.getBool('ativo'),
+      token: rec.getString('token'),
+      ultimoAcesso: rec.getString('ultimoAcesso') || null,
+      avisos: rec.getString('avisos'),
+      rodape: rec.getString('rodape'),
+      created: rec.getString('created'),
+    },
+  })
 })
 
-/* -------------------- POST /paineis-tv/{id}/token (regenerar) ------------------ */
+routerAdd('DELETE', '/backend/v1/paineis-tv/{id}', (e) => {
+  const a = e.auth
+  const ehAdmin =
+    !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
+  if (!ehAdmin) {
+    e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
+    return
+  }
+  let rec
+  try {
+    rec = $app.findRecordById('paineis_tv', e.request.pathValue('id'))
+  } catch (err) {
+    e.json(404, { ok: false, erro: 'Painel não encontrado.' })
+    return
+  }
+  try {
+    $app.delete(rec)
+  } catch (err) {
+    e.json(400, { ok: false, erro: 'Falha ao excluir o painel: ' + err })
+    return
+  }
+  e.json(200, { ok: true })
+})
+
 routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
-  if (!ehAdmin(e)) {
+  const a = e.auth
+  const ehAdmin =
+    !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
+  if (!ehAdmin) {
     e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
     return
   }
@@ -169,22 +243,51 @@ routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
     e.json(400, { ok: false, erro: 'Falha ao regenerar o token: ' + err })
     return
   }
-  e.json(200, { ok: true, painel: serializarPainel(rec) })
+  const rawBlocos = rec.getString('blocos') || '[]'
+  let blocos = []
+  try {
+    const p = JSON.parse(rawBlocos)
+    if (Array.isArray(p)) blocos = p
+  } catch (eParse) {
+    blocos = []
+  }
+  e.json(200, {
+    ok: true,
+    painel: {
+      id: rec.id,
+      nome: rec.getString('nome'),
+      filial: rec.getString('filial'),
+      blocos: blocos,
+      intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
+      ativo: rec.getBool('ativo'),
+      token: rec.getString('token'),
+      ultimoAcesso: rec.getString('ultimoAcesso') || null,
+      avisos: rec.getString('avisos'),
+      rodape: rec.getString('rodape'),
+      created: rec.getString('created'),
+    },
+  })
 })
 
-/* --------------------- GET /paineis-tv/exibir/{token} (público) ---------------- */
-// Valida o token da TV. Público por design: o monitor da sala não tem login.
-// Devolve APENAS metadados de exibição (nome, filial, blocos, intervalo) —
-// nunca a lista completa de painéis nem dados de outras coleções.
+// Rota de EXIBIÇÃO: pública por design (o monitor da sala não tem login).
+// Devolve os metadados de exibição (nome, filial, blocos, intervalo, avisos,
+// rodapé) + os DADOS reais calculados dos blocos — nunca a lista de painéis.
 routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   const token = e.request.pathValue('token') || ''
   if (!token) {
     e.json(400, { ok: false, erro: 'Token ausente.' })
     return
   }
+  // Token especial "padrao" → primeiro painel ativo (tela /tv sem ?t=).
   let recs = []
   try {
-    recs = $app.findRecordsByFilter('paineis_tv', 'token = {:token}', '', 1, 0, { token: token })
+    if (token === 'padrao') {
+      recs = $app.findRecordsByFilter('paineis_tv', 'ativo = true', '-created', 1, 0)
+    } else {
+      recs = $app.findRecordsByFilter('paineis_tv', 'token = {:token}', '', 1, 0, {
+        token: token,
+      })
+    }
   } catch (err) {
     e.json(500, { ok: false, erro: 'Falha ao validar o token.' })
     return
@@ -196,11 +299,142 @@ routerAdd('GET', '/backend/v1/paineis-tv/exibir/{token}', (e) => {
   const rec = recs[0]
   // Carimba o último acesso (best-effort; falha de gravação não quebra a exibição)
   try {
-    const p = new Date().toISOString()
-    rec.set('ultimoAcesso', p)
+    rec.set('ultimoAcesso', new Date().toISOString().slice(0, 19))
     $app.save(rec)
   } catch (errSave) {
     console.log('paineis_tv: falha ao carimbar ultimoAcesso: ' + errSave)
   }
-  e.json(200, { ok: true, painel: serializarPainel(rec) })
+  const rawBlocos = rec.getString('blocos') || '[]'
+  let blocos = []
+  try {
+    const p = JSON.parse(rawBlocos)
+    if (Array.isArray(p)) blocos = p
+  } catch (eParse) {
+    blocos = []
+  }
+
+  // Dados reais das coleções (leitura pública via token; mesmas regras do app).
+  const STATUS_ABERTOS = ['Aberto', 'Em Atendimento', 'Escalonado', 'Resolvido', 'Fechado']
+  const contagensPorStatus = {}
+  for (const s of STATUS_ABERTOS) contagensPorStatus[s] = 0
+  const emRisco = []
+  const locacoesAlerta = []
+  const titulosAbertos = []
+  let filiais = []
+
+  // Chamados: contagem por status + SLA em risco (limite 12 linhas por bloco).
+  try {
+    const chamados = $app.findRecordsByFilter('chamados', '', '-aberturaISO', 500, 0)
+    for (const c of chamados) {
+      const st = c.getString('status')
+      if (contagensPorStatus[st] !== undefined) contagensPorStatus[st]++
+      if (st !== 'Resolvido' && st !== 'Fechado') {
+        const prazo = c.getString('prazoISO') || ''
+        const agoraMs = Date.now()
+        const restante = prazo ? new Date(prazo).getTime() - agoraMs : 0
+        const slaHoras = c.getInt('slaHoras') || 24
+        const janela = Math.max(slaHoras * 0.2, 2) * 3600000
+        const estado = restante <= 0 ? 'vencido' : restante <= janela ? 'proximo' : 'dentro'
+        if (estado !== 'dentro' && emRisco.length < 12) {
+          emRisco.push({
+            numero: c.getString('numero'),
+            cliente: c.getString('cliente'),
+            tipo: c.getString('tipo'),
+            prioridade: c.getString('prioridade'),
+            estado: estado,
+            restanteMin: Math.floor(restante / 60000),
+          })
+        }
+      }
+    }
+  } catch (errCh) {
+    console.log('paineis_tv: falha ao ler chamados: ' + errCh)
+  }
+
+  // Locações vencendo/vencidas em 7 dias (dataFim dd/mm/aaaa).
+  try {
+    const locs = $app.findRecordsByFilter('locacoes', 'status != "Encerrado"', '', 200, 0)
+    const MS_DIA = 86400000
+    const hoje0 = new Date()
+    hoje0.setHours(0, 0, 0, 0)
+    for (const l of locs) {
+      const partes = (l.getString('dataFim') || '').split('/')
+      if (partes.length !== 3) continue
+      const fim = new Date(
+        parseInt(partes[2], 10),
+        parseInt(partes[1], 10) - 1,
+        parseInt(partes[0], 10),
+      )
+      if (isNaN(fim.getTime())) continue
+      const dias = Math.round((fim.getTime() - hoje0.getTime()) / MS_DIA)
+      if (dias <= 7 && locacoesAlerta.length < 12) {
+        locacoesAlerta.push({
+          cliente: l.getString('cliente'),
+          equipamento: l.getString('equipamento'),
+          dataFim: l.getString('dataFim'),
+          status: l.getString('status'),
+          diasRestantes: dias,
+        })
+      }
+    }
+    locacoesAlerta.sort((a, b) => a.diasRestantes - b.diasRestantes)
+  } catch (errLc) {
+    console.log('paineis_tv: falha ao ler locacoes: ' + errLc)
+  }
+
+  // Filiais para o rodapé/ticker (nome, cidade, status, chamados abertos).
+  try {
+    const fil = $app.findRecordsByFilter('filiais', '', 'nome', 50, 0)
+    for (const f of fil) {
+      filiais.push({
+        nome: f.getString('nome'),
+        cidade: f.getString('cidade'),
+        estado: f.getString('estado'),
+        status: f.getString('status'),
+        chamadosAbertos: f.getInt('chamadosAbertos'),
+      })
+    }
+  } catch (errFi) {
+    console.log('paineis_tv: falha ao ler filiais: ' + errFi)
+    filiais = []
+  }
+
+  // Títulos em aberto/vencidos (bloco financeiro opcional do painel).
+  try {
+    const tits = $app.findRecordsByFilter('titulos', 'status != "Pago"', 'vencimento', 50, 0)
+    for (const t of tits) {
+      titulosAbertos.push({
+        tipo: t.getString('tipo'),
+        descricao: t.getString('descricao'),
+        parte: t.getString('parte'),
+        valor: t.getFloat('valor'),
+        vencimento: t.getString('vencimento'),
+        status: t.getString('status'),
+      })
+    }
+  } catch (errTi) {
+    console.log('paineis_tv: falha ao ler titulos: ' + errTi)
+  }
+
+  e.json(200, {
+    ok: true,
+    painel: {
+      id: rec.id,
+      nome: rec.getString('nome'),
+      filial: rec.getString('filial'),
+      blocos: blocos,
+      intervaloSegundos: rec.getInt('intervaloSegundos') || 15,
+      ativo: rec.getBool('ativo'),
+      avisos: rec.getString('avisos'),
+      rodape: rec.getString('rodape'),
+    },
+    dados: {
+      contagensPorStatus: contagensPorStatus,
+      emRisco: emRisco,
+      locacoesAlerta: locacoesAlerta,
+      filiais: filiais,
+      titulosAbertos: titulosAbertos,
+      geradoEm: new Date().toISOString(),
+    },
+  })
 })

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T23:45:03.889Z",
+  "generatedAt": "2026-12-06T00:47:02.529Z",
   "collections": [
     {
       "name": "users",
@@ -968,6 +968,18 @@
         },
         {
           "name": "ultimoAcesso",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "avisos",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rodape",
           "type": "text",
           "required": false,
           "system": false
