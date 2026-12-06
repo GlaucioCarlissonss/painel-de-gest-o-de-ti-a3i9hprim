@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T21:13:44.740Z",
+  "generatedAt": "2026-12-06T21:34:41.064Z",
   "collections": [
     {
       "name": "users",
@@ -998,6 +998,100 @@
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_paineis_tv_token ON paineis_tv (token)"]
+    },
+    {
+      "name": "alertas_sla_config",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "destinatarios",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "enviarTecnicos",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "horario",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "alertas_sla_log",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "quandoISO",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chamado",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "destinatario",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "mensagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "enviado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "erro",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
     }
   ]
 }
