@@ -17,6 +17,7 @@ import {
   Plug,
   MessageCircle,
   MonitorPlay,
+  BellRing,
 } from 'lucide-react'
 import { useAppData } from '@/state/AppDataContext'
 import { useAuth } from '@/state/AuthContext'
@@ -47,6 +48,8 @@ const navItems: NavItemConfig[] = [
   { path: '/whatsapp', label: 'WhatsApp', icon: MessageCircle },
   // Somente admin: gerenciador dos Painéis de TV (rota protegida).
   { path: '/admin/paineis-tv', label: 'Painéis de TV', icon: MonitorPlay, soAdmin: true },
+  // Somente admin: configuração dos alertas de SLA via WhatsApp.
+  { path: '/admin/alertas-sla', label: 'Alertas de SLA', icon: BellRing, soAdmin: true },
 ]
 
 export default function SidebarNav({

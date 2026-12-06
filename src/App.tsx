@@ -21,6 +21,7 @@ import Usuarios from './pages/Usuarios'
 import Integracoes from './pages/Integracoes'
 import WhatsAppAtendimento from './pages/WhatsAppAtendimento'
 import PaineisTvAdmin from './pages/PaineisTvAdmin'
+import AlertasSlaAdmin from './pages/AlertasSlaAdmin'
 
 // ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
 // AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
@@ -161,6 +162,16 @@ const App = () => (
                   <ExigirLogin>
                     <ProtegerRota caminho="/admin/paineis-tv">
                       <PaineisTvAdmin />
+                    </ProtegerRota>
+                  </ExigirLogin>
+                }
+              />
+              <Route
+                path="/admin/alertas-sla"
+                element={
+                  <ExigirLogin>
+                    <ProtegerRota caminho="/admin/alertas-sla">
+                      <AlertasSlaAdmin />
                     </ProtegerRota>
                   </ExigirLogin>
                 }

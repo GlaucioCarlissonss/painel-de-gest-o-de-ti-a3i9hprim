@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T21:34:41.064Z",
+  "generatedAt": "2026-12-06T21:45:02.416Z",
   "collections": [
     {
       "name": "users",
@@ -1033,6 +1033,12 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "tipos",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -1086,6 +1092,18 @@
         },
         {
           "name": "erro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chamadoNumero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliente",
           "type": "text",
           "required": false,
           "system": false

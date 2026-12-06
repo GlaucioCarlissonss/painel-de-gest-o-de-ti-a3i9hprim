@@ -29,7 +29,7 @@ export const HOME_POR_PERFIL: Record<Perfil, string> = {
 }
 
 /** Rotas exclusivas do admin (não aparecem nos outros perfis). */
-export const ROTAS_ADMIN = ['/admin/paineis-tv']
+export const ROTAS_ADMIN = ['/admin/paineis-tv', '/admin/alertas-sla']
 
 /** Rotas permitidas por perfil (além das comuns). null = acesso total. */
 export const ROTAS_POR_PERFIL: Record<Perfil, string[] | null> = {
