@@ -63,6 +63,8 @@ export interface PainelTv {
   corFundo?: string | null
   /** Nome do arquivo da logo na coleção (null = sem logo personalizada). */
   logo?: string | null
+  /** URL pública da logo em /api/files/... (null = sem logo). */
+  logoUrl?: string | null
   created?: string
 }
 
@@ -193,7 +195,9 @@ export function corFundoDe(painel?: { corFundo?: string | null } | null): string
  * Campos visuais só entram quando definidos — painéis antigos nunca recebem
  * vazio por engano.
  */
-function corpoPainel(dados: PainelTvEntrada): { body: FormData | PainelTvEntrada } {
+function corpoPainel(dados: PainelTvEntrada | Partial<PainelTvEntrada>): {
+  body: FormData | Partial<PainelTvEntrada>
+} {
   if (!(dados.logo instanceof File)) return { body: dados }
   const fd = new FormData()
   const anexar = (campo: string, valor: unknown) => {

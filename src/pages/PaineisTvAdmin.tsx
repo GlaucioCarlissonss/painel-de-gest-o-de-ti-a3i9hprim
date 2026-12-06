@@ -50,12 +50,16 @@ import {
   excluirPainel,
   regenerarToken,
   listarFiliaisDisponiveis,
+  motivoRejeicaoLogo,
   BLOCOS_VALIDOS,
   ROTULO_BLOCO,
+  COR_PRIMARIA_PADRAO,
+  COR_FUNDO_PADRAO,
   type PainelTv,
   type BlocoTv,
   type SlideTv,
 } from '@/services/paineisTv'
+import { hexValidoTv } from '@/lib/tvCores'
 import { cn } from '@/lib/utils'
 
 const INTERVALOS = [10, 15, 30, 60] as const
@@ -79,6 +83,26 @@ interface FormPainel {
   ativo: boolean
   avisos: string
   rodape: string
+  /** Cor de acento em hex #RRGGBB (personalização visual do painel). */
+  corPrimaria: string
+  /** Cor de fundo em hex #RRGGBB (personalização visual do painel). */
+  corFundo: string
+  /** Logo existente (nome do arquivo) quando o painel já tem uma. */
+  logoAtual: string | null
+  /** URL de preview da logo existente (null = usa a identidade IARX). */
+  logoAtualUrl: string | null
+  /** Arquivo novo de logo selecionado (ainda não salvo). */
+  logoNova: File | null
+  /** Pré-visualização local do arquivo novo (URL.createObjectURL). */
+  logoPreview: string | null
+  /** Marca a remoção da logo gravada ao salvar. */
+  removerLogo: boolean
+}
+
+/** Entrada digitada no campo de texto pode vir sem o "#" — normaliza. */
+function hexDigitado(valor: string): string {
+  const comHash = valor.trim().startsWith('#') ? valor.trim() : `#${valor.trim()}`
+  return comHash.slice(0, 7).toUpperCase()
 }
 
 /** Limita o tempo de um slide ao intervalo aceito (5–600 s). */
@@ -147,6 +171,13 @@ const FORM_VAZIO: FormPainel = {
   ativo: true,
   avisos: '',
   rodape: 'Service Desk IARX · Gestão à Vista',
+  corPrimaria: COR_PRIMARIA_PADRAO,
+  corFundo: COR_FUNDO_PADRAO,
+  logoAtual: null,
+  logoAtualUrl: null,
+  logoNova: null,
+  logoPreview: null,
+  removerLogo: false,
 }
 
 /** URL de exibição absoluta de um painel (para copiar e abrir). */
@@ -194,8 +225,10 @@ export default function PaineisTvAdmin() {
 
   const abrirNovo = () => {
     setEditandoId(null)
-    setForm(FORM_VAZIO)
-    setDialogAberto(true)
+    setForm((f) => {
+      if (f.logoPreview) URL.revokeObjectURL(f.logoPreview)
+      return { ...FORM_VAZIO, slides: slidesPadrao(TEMPO_PADRAO) }
+    })
   }
 
   const abrirEdicao = (p: PainelTv) => {
@@ -210,8 +243,42 @@ export default function PaineisTvAdmin() {
       ativo: p.ativo,
       avisos: p.avisos ?? '',
       rodape: p.rodape ?? '',
+      corPrimaria: hexValidoTv(p.corPrimaria) ?? COR_PRIMARIA_PADRAO,
+      corFundo: hexValidoTv(p.corFundo) ?? COR_FUNDO_PADRAO,
+      logoAtual: p.logo ?? null,
+      logoAtualUrl: p.logoUrl ?? null,
+      logoNova: null,
+      logoPreview: null,
+      removerLogo: false,
     })
     setDialogAberto(true)
+  }
+
+  /** Escolhe um arquivo de logo: valida tipo/tamanho e faz o preview local. */
+  const escolherLogo = (arquivo: File | null) => {
+    setForm((f) => {
+      if (f.logoPreview) URL.revokeObjectURL(f.logoPreview)
+      if (!arquivo) return { ...f, logoNova: null, logoPreview: null, removerLogo: false }
+      const motivo = motivoRejeicaoLogo(arquivo)
+      if (motivo) {
+        toast({ title: motivo, variant: 'destructive' })
+        return f
+      }
+      return {
+        ...f,
+        logoNova: arquivo,
+        logoPreview: URL.createObjectURL(arquivo),
+        removerLogo: false,
+      }
+    })
+  }
+
+  /** Marca remoção da logo gravada (a TV volta à identidade IARX). */
+  const marcarRemoverLogo = () => {
+    setForm((f) => {
+      if (f.logoPreview) URL.revokeObjectURL(f.logoPreview)
+      return { ...f, logoNova: null, logoPreview: null, removerLogo: true }
+    })
   }
 
   const salvar = async () => {
@@ -224,6 +291,17 @@ export default function PaineisTvAdmin() {
       toast({ title: 'Ative ao menos um slide do carrossel.', variant: 'destructive' })
       return
     }
+    // Cores: só envia hex válido (o hook ignora hex inválido e mantém o antigo).
+    const corPrimaria = hexValidoTv(form.corPrimaria)
+    const corFundo = hexValidoTv(form.corFundo)
+    if (form.corPrimaria && !corPrimaria) {
+      toast({ title: 'Cor primária inválida: use o formato #RRGGBB.', variant: 'destructive' })
+      return
+    }
+    if (form.corFundo && !corFundo) {
+      toast({ title: 'Cor de fundo inválida: use o formato #RRGGBB.', variant: 'destructive' })
+      return
+    }
     setSalvando(true)
     try {
       // Payload do carrossel: ordem = ordem da lista; tempo em segundos por slide.
@@ -234,13 +312,22 @@ export default function PaineisTvAdmin() {
         ordem: i,
         ativo: s.ativo,
       }))
+      const visuais = {
+        corPrimaria: corPrimaria ?? undefined,
+        corFundo: corFundo ?? undefined,
+        // Envia logoNova quando um arquivo novo foi escolhido; removerLogo
+        // marca a limpeza da logo gravada (a TV volta à identidade IARX).
+        logo: form.logoNova ?? undefined,
+        removerLogo: form.removerLogo || undefined,
+      }
       if (editandoId) {
-        await editarPainel(editandoId, { ...form, slides })
+        await editarPainel(editandoId, { ...form, slides, ...visuais })
         toast({ title: 'Painel atualizado!' })
       } else {
-        await criarPainel({ ...form, slides })
+        await criarPainel({ ...form, slides, ...visuais })
         toast({ title: 'Painel criado! Copie a URL de exibição para a TV.' })
       }
+      if (form.logoPreview) URL.revokeObjectURL(form.logoPreview)
       setDialogAberto(false)
       await carregar()
     } catch (e) {
@@ -631,6 +718,133 @@ export default function PaineisTvAdmin() {
                 placeholder="Ex.: Service Desk IARX · Gestão à Vista"
                 maxLength={300}
               />
+            </div>
+            {/* Seção Aparência: cores + logo personalizada do painel. */}
+            <div className="space-y-3 rounded-md border p-3">
+              <div>
+                <p className="text-sm font-semibold">Aparência do painel</p>
+                <p className="text-xs text-muted-foreground">
+                  Personalize as cores e a logo exibidas na TV (padrão: identidade IARX).
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="painel-cor-primaria">Cor primária (títulos e destaques)</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Escolher cor primária"
+                      value={hexValidoTv(form.corPrimaria) ?? COR_PRIMARIA_PADRAO}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, corPrimaria: e.target.value.toUpperCase() }))
+                      }
+                      className="h-9 w-12 cursor-pointer rounded border border-input bg-background p-1"
+                    />
+                    <Input
+                      id="painel-cor-primaria"
+                      value={form.corPrimaria}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, corPrimaria: hexDigitado(e.target.value) }))
+                      }
+                      placeholder="#4A7EB5"
+                      maxLength={7}
+                      autoComplete="off"
+                      className="font-mono"
+                      aria-invalid={!!form.corPrimaria && !hexValidoTv(form.corPrimaria)}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Formato hex #RRGGBB.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="painel-cor-fundo">Cor de fundo (fundo da TV)</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Escolher cor de fundo"
+                      value={hexValidoTv(form.corFundo) ?? COR_FUNDO_PADRAO}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, corFundo: e.target.value.toUpperCase() }))
+                      }
+                      className="h-9 w-12 cursor-pointer rounded border border-input bg-background p-1"
+                    />
+                    <Input
+                      id="painel-cor-fundo"
+                      value={form.corFundo}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, corFundo: hexDigitado(e.target.value) }))
+                      }
+                      placeholder="#0B1220"
+                      maxLength={7}
+                      autoComplete="off"
+                      className="font-mono"
+                      aria-invalid={!!form.corFundo && !hexValidoTv(form.corFundo)}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Formato hex #RRGGBB.</p>
+                </div>
+              </div>
+              <div className="space-y-2 border-t pt-3">
+                <Label htmlFor="painel-logo">Logo do painel (JPG/PNG/SVG, máx. 2 MB)</Label>
+                <input
+                  id="painel-logo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/svg+xml"
+                  onChange={(e) => escolherLogo(e.target.files?.[0] ?? null)}
+                  className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/90"
+                />
+                {form.logoNova && form.logoPreview ? (
+                  <div className="flex items-center gap-3 rounded-md border bg-muted/20 p-2">
+                    <img
+                      src={form.logoPreview}
+                      alt="Pré-visualização da nova logo"
+                      className="h-12 w-auto max-w-[160px] object-contain"
+                    />
+                    <div className="min-w-0 flex-1 text-xs">
+                      <p className="truncate font-medium">{form.logoNova.name}</p>
+                      <p className="text-muted-foreground">
+                        {(form.logoNova.size / 1024).toFixed(0)} KB · será aplicada ao salvar
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => escolherLogo(null)}
+                    >
+                      Descartar
+                    </Button>
+                  </div>
+                ) : form.logoAtual && !form.removerLogo ? (
+                  <div className="flex items-center gap-3 rounded-md border bg-muted/20 p-2">
+                    {form.logoAtualUrl && (
+                      <img
+                        src={form.logoAtualUrl}
+                        alt="Logo atual do painel"
+                        className="h-12 w-auto max-w-[160px] object-contain"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 text-xs">
+                      <p className="truncate font-medium">{form.logoAtual}</p>
+                      <p className="text-muted-foreground">Logo em uso neste painel</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive hover:bg-destructive/10"
+                      onClick={marcarRemoverLogo}
+                    >
+                      Remover logo
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {form.removerLogo
+                      ? 'Logo marcada para remoção — a TV volta à identidade IARX padrão ao salvar.'
+                      : 'Sem logo personalizada — a TV usa a identidade IARX padrão.'}
+                  </p>
+                )}
+              </div>
             </div>
             <div className="flex items-center justify-between rounded-md border p-3">
               <div>

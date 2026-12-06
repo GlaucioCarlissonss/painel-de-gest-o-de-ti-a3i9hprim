@@ -36,8 +36,10 @@
 // #RRGGBB) e logo (arquivo JPG/PNG/SVG, máx 2 MB). Painel sem cor gravada usa
 // os defaults (#4A7EB5 primária IARX, #0B1220 fundo) resolvidos no front.
 // Edição de logo: multipart/form-data (mesmo mecanismo dos anexos de locações)
-// — o corpo lê-se com e.requestInfo().body em JSON e o arquivo em
-// e.request.multipartForm; "removerLogo": true limpa o campo (set null).
+// — ⚠ em multipart o e.requestInfo().body NÃO traz os campos de texto do
+// FormData: os textos lêm-se de e.request.multipartForm (form.values), o
+// arquivo com e.findUploadedFiles("logo") e "removerLogo": true limpa o campo
+// (set null). Em JSON puro (sem logo), segue e.requestInfo().body.
 
 routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
   // Helpers INLINE (obrigatório no JSVM: declarações de nível topo não são
@@ -72,6 +74,14 @@ routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
       return []
     }
   }
+  // URL pública do arquivo PocketBase: /api/files/{collectionId}/{recId}/{nome}
+  function urlDeArquivo(r, nome) {
+    try {
+      return '/api/files/' + r.collection().id + '/' + r.id + '/' + encodeURIComponent(nome)
+    } catch (err) {
+      return null
+    }
+  }
   const a = e.auth
   const ehAdmin =
     !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
@@ -101,6 +111,7 @@ routerAdd('GET', '/backend/v1/paineis-tv', (e) => {
       corPrimaria: rec.getString('corPrimaria') || null,
       corFundo: rec.getString('corFundo') || null,
       logo: rec.getString('logo') || null,
+      logoUrl: rec.getString('logo') ? urlDeArquivo(rec, rec.getString('logo')) : null,
       created: rec.getString('created'),
     })
   }
@@ -115,12 +126,44 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
     e.json(403, { ok: false, erro: 'Acesso restrito a Admin/Gestor autenticado.' })
     return
   }
-  let dados = {}
-  try {
-    dados = e.requestInfo().body || {}
-  } catch (errBody) {
-    dados = {}
+  // Corpo: multipart (logo anexada) expõe os textos em e.request.multipartForm
+  // (e.requestInfo().body NÃO traz campos de texto do FormData); JSON puro usa
+  // requestInfo().body. Os helpers vêm DUPLICADOS inline (regra do JSVM).
+  function camposDaRequisicao(ev) {
+    try {
+      const mf = ev.request.multipartForm
+      if (mf && mf.values && mf.values.length > 0) {
+        const saida = {}
+        for (const kv of mf.values) {
+          if (kv && typeof kv.key === 'string') saida[kv.key] = kv.value
+        }
+        return saida
+      }
+    } catch (errForm) {
+      console.log('paineis_tv: falha ao ler multipartForm: ' + errForm)
+    }
+    try {
+      return ev.requestInfo().body || {}
+    } catch (errBody) {
+      return {}
+    }
   }
+  function textoDe(dados, campo, maxLen) {
+    const v = dados[campo]
+    if (typeof v !== 'string') return undefined
+    return maxLen ? v.trim().slice(0, maxLen) : v.trim()
+  }
+  function listaDe(dados, campo) {
+    const v = dados[campo]
+    if (typeof v !== 'string' || !v.trim()) return undefined
+    try {
+      const p = JSON.parse(v)
+      return Array.isArray(p) ? p : undefined
+    } catch (err) {
+      return undefined
+    }
+  }
+  const dados = camposDaRequisicao(e)
   const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
   // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
   function corHexValida(v) {
@@ -156,29 +199,31 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
     }
     return saida
   }
-  let blocosEntrada = []
-  if (Array.isArray(dados.blocos)) blocosEntrada = dados.blocos
+  const blocosEntrada = listaDe(dados, 'blocos') || []
   const blocos = blocosEntrada.filter((b) => BLOCOS_VALIDOS.indexOf(b) !== -1)
-  const nome = typeof dados.nome === 'string' ? dados.nome.trim().slice(0, 80) : ''
+  const nome = textoDe(dados, 'nome', 80) || ''
   if (!nome) {
     e.json(400, { ok: false, erro: "Informe o campo 'nome' do painel." })
     return
   }
-  const filial = typeof dados.filial === 'string' ? dados.filial.trim().slice(0, 120) : ''
-  const avisos = typeof dados.avisos === 'string' ? dados.avisos.slice(0, 2000) : ''
-  const rodape = typeof dados.rodape === 'string' ? dados.rodape.slice(0, 300) : ''
-  const intervalo =
-    [10, 15, 30, 60].indexOf(dados.intervaloSegundos) !== -1 ? dados.intervaloSegundos : 15
-  const slides = slidesValidos(dados.slides, intervalo)
+  const filial = textoDe(dados, 'filial', 120) || ''
+  const avisos = textoDe(dados, 'avisos', 2000) || ''
+  const rodape = textoDe(dados, 'rodape', 300) || ''
+  const intervaloBruto = Number(dados.intervaloSegundos)
+  const intervalo = [10, 15, 30, 60].indexOf(intervaloBruto) !== -1 ? intervaloBruto : 15
+  const slides = slidesValidos(listaDe(dados, 'slides') || [], intervalo)
   const corPrimaria = corHexValida(dados.corPrimaria)
   const corFundo = corHexValida(dados.corFundo)
+  // Em multipart o valor chega como string ("true"/"false"); em JSON, boolean.
+  const ativoBruto = dados.ativo
+  const ativo = ativoBruto === false || ativoBruto === 'false' || ativoBruto === '0' ? false : true
   const rec = new Record($app.findCollectionByNameOrId('paineis_tv'))
   rec.set('nome', nome)
   rec.set('filial', filial)
   rec.set('blocos', JSON.stringify(blocos))
   rec.set('slides', JSON.stringify(slides))
   rec.set('intervaloSegundos', intervalo)
-  rec.set('ativo', dados.ativo !== false)
+  rec.set('ativo', ativo)
   rec.set('avisos', avisos)
   rec.set('rodape', rodape)
   rec.set('token', $security.randomString(32))
@@ -217,6 +262,7 @@ routerAdd('POST', '/backend/v1/paineis-tv', (e) => {
       corPrimaria: rec.getString('corPrimaria') || null,
       corFundo: rec.getString('corFundo') || null,
       logo: rec.getString('logo') || null,
+      logoUrl: rec.getString('logo') ? urlDeArquivo(rec, rec.getString('logo')) : null,
       created: rec.getString('created'),
     },
   })
@@ -237,14 +283,46 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
     e.json(404, { ok: false, erro: 'Painel não encontrado.' })
     return
   }
-  let dados = {}
-  try {
-    dados = e.requestInfo().body || {}
-  } catch (errBody) {
-    dados = {}
+  // Corpo: multipart (logo anexada) expõe os textos em e.request.multipartForm
+  // (e.requestInfo().body NÃO traz campos de texto do FormData); JSON puro usa
+  // requestInfo().body. Helpers DUPLICADOS inline (regra de scoping do JSVM).
+  function camposDaRequisicao(ev) {
+    try {
+      const mf = ev.request.multipartForm
+      if (mf && mf.values && mf.values.length > 0) {
+        const saida = {}
+        for (const kv of mf.values) {
+          if (kv && typeof kv.key === 'string') saida[kv.key] = kv.value
+        }
+        return saida
+      }
+    } catch (errForm) {
+      console.log('paineis_tv: falha ao ler multipartForm: ' + errForm)
+    }
+    try {
+      return ev.requestInfo().body || {}
+    } catch (errBody) {
+      return {}
+    }
   }
+  const dados = camposDaRequisicao(e)
   const BLOCOS_VALIDOS = ['atendimento', 'sla', 'locacoes', 'avisos', 'financeiro', 'filiais']
   // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
+  function textoDe(d, campo, maxLen) {
+    const v = d[campo]
+    if (typeof v !== 'string') return undefined
+    return maxLen ? v.trim().slice(0, maxLen) : v.trim()
+  }
+  function listaDe(d, campo) {
+    const v = d[campo]
+    if (typeof v !== 'string' || !v.trim()) return undefined
+    try {
+      const p = JSON.parse(v)
+      return Array.isArray(p) ? p : undefined
+    } catch (err) {
+      return undefined
+    }
+  }
   function listaSegura(r, campo) {
     try {
       const lista = JSON.parse(r.getString(campo) || '[]')
@@ -294,29 +372,36 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
     }
     return null
   }
-  if (typeof dados.nome === 'string' && dados.nome.trim())
-    rec.set('nome', dados.nome.trim().slice(0, 80))
-  if (typeof dados.filial === 'string') rec.set('filial', dados.filial.trim().slice(0, 120))
-  if (dados.blocos !== undefined) {
-    let blocosEntrada = []
-    if (Array.isArray(dados.blocos)) blocosEntrada = dados.blocos
+  const nome = textoDe(dados, 'nome', 80)
+  if (nome) rec.set('nome', nome)
+  const filial = textoDe(dados, 'filial', 120)
+  if (filial !== undefined) rec.set('filial', filial)
+  const blocosEntrada = listaDe(dados, 'blocos')
+  if (blocosEntrada !== undefined)
     rec.set('blocos', JSON.stringify(blocosEntrada.filter((b) => BLOCOS_VALIDOS.indexOf(b) !== -1)))
-  }
-  if ([10, 15, 30, 60].indexOf(dados.intervaloSegundos) !== -1)
-    rec.set('intervaloSegundos', dados.intervaloSegundos)
-  if (typeof dados.ativo === 'boolean') rec.set('ativo', dados.ativo)
-  if (typeof dados.avisos === 'string') rec.set('avisos', dados.avisos.slice(0, 2000))
-  if (typeof dados.rodape === 'string') rec.set('rodape', dados.rodape.slice(0, 300))
-  if (dados.slides !== undefined)
+  const intervaloBruto = Number(dados.intervaloSegundos)
+  if ([10, 15, 30, 60].indexOf(intervaloBruto) !== -1) rec.set('intervaloSegundos', intervaloBruto)
+  // Em multipart o valor chega como string ("true"/"false"); em JSON, boolean.
+  const ativoBruto = dados.ativo
+  if (ativoBruto === true || ativoBruto === 'true') rec.set('ativo', true)
+  if (ativoBruto === false || ativoBruto === 'false') rec.set('ativo', false)
+  const avisos = textoDe(dados, 'avisos', 2000)
+  if (avisos !== undefined) rec.set('avisos', avisos)
+  const rodape = textoDe(dados, 'rodape', 300)
+  if (rodape !== undefined) rec.set('rodape', rodape)
+  const slidesEntrada = listaDe(dados, 'slides')
+  if (slidesEntrada !== undefined)
     rec.set(
       'slides',
-      JSON.stringify(slidesValidos(dados.slides, rec.getInt('intervaloSegundos') || 15)),
+      JSON.stringify(slidesValidos(slidesEntrada, rec.getInt('intervaloSegundos') || 15)),
     )
   const corPrimaria = corHexValida(dados.corPrimaria)
   if (corPrimaria) rec.set('corPrimaria', corPrimaria)
   const corFundo = corHexValida(dados.corFundo)
   if (corFundo) rec.set('corFundo', corFundo)
-  if (dados.removerLogo === true) rec.set('logo', null)
+  const removerLogo =
+    dados.removerLogo === true || dados.removerLogo === 'true' || dados.removerLogo === '1'
+  if (removerLogo) rec.set('logo', null)
   const arquivoLogo = arquivoDeForm(e, 'logo')
   if (arquivoLogo) rec.set('logo', arquivoLogo)
   try {
@@ -342,6 +427,7 @@ routerAdd('PUT', '/backend/v1/paineis-tv/{id}', (e) => {
       corPrimaria: rec.getString('corPrimaria') || null,
       corFundo: rec.getString('corFundo') || null,
       logo: rec.getString('logo') || null,
+      logoUrl: rec.getString('logo') ? urlDeArquivo(rec, rec.getString('logo')) : null,
       created: rec.getString('created'),
     },
   })
@@ -372,6 +458,30 @@ routerAdd('DELETE', '/backend/v1/paineis-tv/{id}', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
+  // Helpers INLINE (regra de scoping do JSVM — nível de topo não é visível aqui).
+  function urlDeArquivo(r, nome) {
+    try {
+      return '/api/files/' + r.collection().id + '/' + r.id + '/' + encodeURIComponent(nome)
+    } catch (err) {
+      return null
+    }
+  }
+  function listaSegura(r, campo) {
+    try {
+      const lista = JSON.parse(r.getString(campo) || '[]')
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
+  function lerSlides(r) {
+    try {
+      const lista = JSON.parse(r.getString('slides') || '[]')
+      return Array.isArray(lista) ? lista : []
+    } catch (err) {
+      return []
+    }
+  }
   const a = e.auth
   const ehAdmin =
     !!a && !!a.id && a.collection().name === 'users' && a.getString('perfil') === 'admin'
@@ -411,6 +521,7 @@ routerAdd('POST', '/backend/v1/paineis-tv/{id}/token', (e) => {
       corPrimaria: rec.getString('corPrimaria') || null,
       corFundo: rec.getString('corFundo') || null,
       logo: rec.getString('logo') || null,
+      logoUrl: rec.getString('logo') ? urlDeArquivo(rec, rec.getString('logo')) : null,
       created: rec.getString('created'),
     },
   })
