@@ -33,7 +33,7 @@ export default function Login() {
   const destino =
     (location.state as { de?: string } | null)?.de ?? HOME_POR_PERFIL[usuario?.perfil ?? 'admin']
   useEffect(() => {
-    document.title = 'Entrar | Service Desk IARX'
+    document.title = 'Entrar | Service Desk'
   }, [])
 
   if (!verificando && usuario) return <Navigate to={destino} replace />
@@ -64,19 +64,25 @@ export default function Login() {
     <div className="min-h-dvh bg-[#F1F5F9] flex flex-col lg:flex-row font-sans">
       {/* Coluna esquerda: marca e contexto (navy) */}
       <aside className="lg:w-[42%] bg-[#0F172A] text-slate-100 flex flex-col justify-between p-8 lg:p-12">
+        {/* Marca: nome da FERRAMENTA em destaque, "by IARX" abaixo como chancela. */}
         <div className="flex items-center gap-3">
-          <LogoIarx tonClaro subtitulo="Service Desk" className="[&_svg]:h-11 [&_svg]:w-11" />
+          <LogoIarx
+            tonClaro
+            subtitulo="Locações & Atendimento"
+            ferramenta="Service Desk"
+            className="[&_svg]:h-11 [&_svg]:w-11"
+          />
         </div>
         <div className="my-10 lg:my-0">
           <h1 className="text-3xl lg:text-4xl font-bold text-white leading-tight max-w-md">
-            Service Desk IARX
+            Service Desk
           </h1>
           <p className="mt-4 text-sm lg:text-base text-slate-300 max-w-md">
             Locação de equipamentos, service desk com SLA e visão de resultado — um acesso unificado
             para gestores, técnicos e clientes.
           </p>
         </div>
-        <p className="text-xs text-slate-500">Conectado ao banco Skip Cloud (PocketBase)</p>
+        <p className="text-xs text-slate-500">Uma solução IARX · Skip Cloud</p>
       </aside>
 
       {/* Coluna direita: formulário */}

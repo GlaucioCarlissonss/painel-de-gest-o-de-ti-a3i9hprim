@@ -48,8 +48,9 @@ export default function Layout() {
       {/* Sidebar Desktop (Fixed width 260px, dark navy #0F172A) */}
       <aside className="hidden lg:flex lg:flex-col lg:w-[260px] lg:fixed lg:inset-y-0 bg-[#0F172A] text-slate-100 border-r border-slate-800 z-30 select-none">
         {/* Brand block */}
+        {/* Marca: nome da FERRAMENTA em destaque, "by IARX" pequeno abaixo. */}
         <div className="flex items-center gap-3 px-5 py-6 border-b border-slate-800/80">
-          <LogoIarx tonClaro subtitulo="Service Desk" />
+          <LogoIarx tonClaro subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
         </div>
 
         {/* Primary Navigation */}
@@ -100,8 +101,7 @@ export default function Layout() {
             <Menu className="w-6 h-6" />
           </button>
           <div className="flex items-center gap-2">
-            <LogoIarx tonClaro />
-            <span className="font-semibold text-sm tracking-tight text-white">Service Desk</span>
+            <LogoIarx tonClaro subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
           </div>
         </div>
 
@@ -131,7 +131,7 @@ export default function Layout() {
       >
         <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <LogoIarx tonClaro subtitulo="Service Desk" />
+            <LogoIarx tonClaro subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
           </div>
           <button
             type="button"
@@ -247,9 +247,7 @@ export default function Layout() {
 
         {/* Global Footer note */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-slate-200 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>
-            Service Desk IARX v1.0 · Sistema de Locação de Equipamentos de TI & Service Desk
-          </span>
+          <span>Service Desk v1.0 · by IARX · Locação de Equipamentos de TI & Service Desk</span>
           <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>
       </div>
