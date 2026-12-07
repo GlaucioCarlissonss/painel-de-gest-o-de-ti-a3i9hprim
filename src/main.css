@@ -325,3 +325,32 @@
     }
   }
 }
+
+/* ===== Contraste no MODO DIA (ord. do dono, 07/12/2026) =====
+   Fica FORA das @layer de propósito: regra dentro de layer perde para a utility
+   do Tailwind, que é gerada em `utilities`.
+
+   As cores puras da marca não servem para TEXTO sobre fundo claro:
+   amarelo #E5C05B = 1,75:1 · amarelo-escuro #B8923A = 2,91:1 ·
+   verde #3FA45B = 3,15:1 · vermelho-claro #E8696B = 3,15:1.
+   Aqui TEXTO e ÍCONE sobre claro usam o mesmo matiz escurecido até passar em
+   contraste (7,2:1 / 5,3:1 / 7,3:1).
+
+   `text-iarx-amarelo` NÃO é tocado: na sidebar navy ele dá 10:1 e é a cor certa
+   ali. O amarelo puro segue valendo como superfície grande e sobre fundo escuro.
+   Nada de texto branco sobre amarelo. */
+.text-iarx-amarelo-escuro {
+  color: #725912;
+}
+.text-iarx-verde {
+  color: #267a43;
+}
+.text-iarx-vermelho-claro {
+  color: #a81f22;
+}
+
+/* Sobre fundo escuro, o vermelho volta ao tom claro da marca. */
+.bg-iarx-azul-marinho .text-iarx-vermelho-claro,
+.bg-\[\#0F172A\] .text-iarx-vermelho-claro {
+  color: #e8696b;
+}
