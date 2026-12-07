@@ -20,9 +20,24 @@ routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
   if (!recebida) return e.json(401, { ok: false, erro: 'Informe o header X-API-Key.' })
   // Sem cache em escopo de topo (JSVM não enxerga declarações de topo dentro
   // dos callbacks) — consulta a Evolution diretamente a cada chamada.
-  const urlBase = $os.getenv('WHATSAPP_EVOLUTION_URL') || ''
-  const chave = $os.getenv('WHATSAPP_EVOLUTION_KEY') || ''
+  const urlBase = (
+    $os.getenv('WHATSAPP_EVOLUTION_URL') ||
+    $os.getenv('EVOLUTION_API_URL') ||
+    $os.getenv('EVOLUTION_API_URL') ||
+    ''
+  ).replace(/\/$/, '')
+  const chave = $os.getenv('WHATSAPP_EVOLUTION_KEY') || $os.getenv('EVOLUTION_API_KEY') || ''
   const instancia = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
+  const pedida = (() => {
+    try {
+      return (e.request.url.query().get('instancia') || instancia).toString()
+    } catch (errQ) {
+      return instancia
+    }
+  })()
+  // CORRIGIDO 07/12: os nomes WHATSAPP_EVOLUTION_* NUNCA existiram no app; os
+  // segredos reais são EVOLUTION_API_URL / EVOLUTION_API_KEY. Era por isso que
+  // o status respondia "não configurado" e o botão de conectar ficava parado.
   if (!urlBase || !chave) {
     return e.json(200, {
       ok: true,
@@ -33,7 +48,7 @@ routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
   let dados = null
   try {
     const resposta = $http.send({
-      url: urlBase.replace(/\/$/, '') + '/instance/connectionState/' + instancia,
+      url: urlBase + '/instance/connectionState/' + pedida,
       method: 'GET',
       headers: { apikey: chave },
       timeout: 12,
@@ -43,16 +58,13 @@ routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
     return e.json(200, { ok: true, conectado: false, detalhe: String(err) })
   }
   const estado = (dados && dados.instance) || {}
+  const bruto = (estado.state || 'close').toString()
   const valor = {
     ok: true,
-    conectado: estado.state === 'open',
-    estado: estado.state || 'desconhecido',
-    instancia: instancia,
-  }
-  try {
-    $cache.save('wa_status_cache', { valor: valor, quando: agora }, 15)
-  } catch (errCache) {
-    // cache indisponível: segue sem
+    configurado: true,
+    estado: bruto === 'open' ? 'connected' : bruto === 'connecting' ? 'connecting' : 'disconnected',
+    instancia: pedida,
+    detalhe: bruto,
   }
   return e.json(200, valor)
 })

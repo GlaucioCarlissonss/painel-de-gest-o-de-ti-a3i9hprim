@@ -1,18 +1,21 @@
-// Rotas que a TELA do WhatsApp usa — criadas em 07/12/2026 porque não existiam.
+// Rotas que a TELA do WhatsApp usa — criadas em 07/12/2026 porque NÃO existiam.
 //
-// DEFEITO QUE ISSO CORRIGE (medido): a tela chamava
-//   /backend/v1/whatsapp/instancias  -> 404 "File not found"
-//   /backend/v1/whatsapp/conversas   -> 404
-// Sem a lista de instâncias o app não sabe QUAL número conectar; o botão
-// "Conectar WhatsApp" depende disso e ficava desabilitado (title: "Escolha o
-// número antes de conectar"), mesmo com os segredos da Evolution gravados.
+// DEFEITO MEDIDO (07/12):
+//   GET /backend/v1/whatsapp/instancias -> 404 "File not found"
+//   GET /backend/v1/whatsapp/conversas  -> 404
+// Sem /instancias o app não sabe QUAL número conectar, e o botão
+// "Conectar WhatsApp" fica desabilitado (title: "Escolha o número antes de
+// conectar") mesmo com os segredos gravados.
 //
-// Nomes de segredo lidos aqui são os que REALMENTE existem no app:
-//   EVOLUTION_API_URL, EVOLUTION_API_KEY   (gravados 05/12)
-// O hook antigo (whatsapp.pb.js) lê WHATSAPP_EVOLUTION_URL/_KEY — que NUNCA
-// existiram — e por isso responde "não configurado" sempre.
+// Segredos lidos aqui são os que REALMENTE existem no app:
+//   EVOLUTION_API_URL, EVOLUTION_API_KEY  (gravados em 05/12)
+// O hook antigo (whatsapp.pb.js) lê WHATSAPP_EVOLUTION_URL / _KEY, que nunca
+// existiram — por isso ele responde "não configurado" sempre.
 //
-// JSVM do PocketBase: cada callback roda isolado, então nada de helper de topo.
+// Não redefinir /status nem /qr aqui: já existem em whatsapp.pb.js e o
+// PocketBase recusa rota duplicada (o boot quebra).
+//
+// JSVM: cada callback roda isolado — nada de helper de topo de arquivo.
 routerAdd('GET', '/backend/v1/whatsapp/instancias', (e) => {
   const urlBase = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/$/, '')
   const chave = $os.getenv('EVOLUTION_API_KEY') || ''
@@ -71,54 +74,7 @@ routerAdd('GET', '/backend/v1/whatsapp/instancias', (e) => {
   return e.json(200, { ok: true, configurado: true, propria: propria, instancias: itens })
 })
 
-// GET /status — mantém contrato antigo (estado: connected|connecting|disconnected)
-// lendo os segredos certos e respeitando ?instancia=.
-routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
-  const urlBase = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/$/, '')
-  const chave = $os.getenv('EVOLUTION_API_KEY') || ''
-  const propria = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
-  const pedida = (e.request.url.query().get('instancia') || propria).toString()
-
-  if (!urlBase || !chave) {
-    return e.json(200, {
-      ok: true,
-      configurado: false,
-      estado: 'disconnected',
-      mensagem: 'WhatsApp não configurado (Evolution API ausente nos segredos).',
-    })
-  }
-  let dados = null
-  try {
-    const r = $http.send({
-      url: urlBase + '/instance/connectionState/' + encodeURIComponent(pedida),
-      method: 'GET',
-      headers: { apikey: chave },
-      timeout: 15,
-    })
-    dados = r.json
-  } catch (err) {
-    return e.json(200, {
-      ok: true,
-      configurado: true,
-      estado: 'disconnected',
-      instancia: pedida,
-      detalhe: 'Sem comunicação com a Evolution: ' + String(err),
-    })
-  }
-  const inst = (dados && dados.instance) || {}
-  const bruto = (inst.state || 'close').toString()
-  const estado =
-    bruto === 'open' ? 'connected' : bruto === 'connecting' ? 'connecting' : 'disconnected'
-  return e.json(200, {
-    ok: true,
-    configurado: true,
-    estado: estado,
-    instancia: pedida,
-    detalhe: bruto,
-  })
-})
-
-// POST /conectar — cria a instância se não existir e devolve estado.
+// POST /conectar — cria a instância se não existir e devolve o estado.
 routerAdd('POST', '/backend/v1/whatsapp/conectar', (e) => {
   const urlBase = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/$/, '')
   const chave = $os.getenv('EVOLUTION_API_KEY') || ''
@@ -170,39 +126,7 @@ routerAdd('POST', '/backend/v1/whatsapp/conectar', (e) => {
   }
 })
 
-// GET /qrcode — busca o QR de pareamento de UMA instância.
-routerAdd('GET', '/backend/v1/whatsapp/qrcode', (e) => {
-  const urlBase = ($os.getenv('EVOLUTION_API_URL') || '').replace(/\/$/, '')
-  const chave = $os.getenv('EVOLUTION_API_KEY') || ''
-  const propria = $os.getenv('WHATSAPP_INSTANCIA_PROPRIA') || 'iarx-service-desk'
-  const instancia = (e.request.url.query().get('instancia') || propria).toString()
-
-  if (!urlBase || !chave) {
-    return e.json(200, { ok: false, mensagem: 'Evolution API não configurada.' })
-  }
-  try {
-    const r = $http.send({
-      url: urlBase + '/instance/connect/' + encodeURIComponent(instancia),
-      method: 'GET',
-      headers: { apikey: chave },
-      timeout: 25,
-    })
-    const d = r.json || {}
-    const base64 = (d.base64 || (d.qrcode && d.qrcode.base64) || '').toString()
-    const pairing = (d.pairingCode || (d.qrcode && d.qrcode.pairingCode) || '').toString()
-    if (!base64 && !pairing) {
-      return e.json(200, {
-        ok: false,
-        mensagem: 'A Evolution não devolveu QR agora. Tente "Gerar novo QR Code".',
-      })
-    }
-    return e.json(200, { ok: true, qrBase64: base64, pairingCode: pairing, instancia: instancia })
-  } catch (err) {
-    return e.json(200, { ok: false, mensagem: 'Falha ao buscar o QR: ' + String(err) })
-  }
-})
-
-// GET /conversas — lista as conversas do banco (não é demo).
+// GET /conversas — lista as conversas do banco (o modo demo não é este).
 routerAdd('GET', '/backend/v1/whatsapp/conversas', (e) => {
   let registros = []
   try {
