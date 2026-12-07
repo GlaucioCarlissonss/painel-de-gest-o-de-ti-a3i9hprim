@@ -16,10 +16,20 @@
 // callback num pool separado): toda lógica fica inline no corpo do callback.
 
 routerAdd('GET', '/backend/v1/whatsapp/status', (e) => {
+  // A tela do painel (usuário logado) também precisa deste status; o
+  // X-API-Key continua aceito para integração externa (N8N).
+  // CORRIGIDO 07/12: sem isso a tela recebia 401 e caía em "Sem comunicação
+  // com o servidor" / "Desconectado", mesmo com a instância aberta.
   const recebida = e.request.header.get('X-API-Key') || ''
-  if (!recebida) return e.json(401, { ok: false, erro: 'Informe o header X-API-Key.' })
-  // Sem cache em escopo de topo (JSVM não enxerga declarações de topo dentro
-  // dos callbacks) — consulta a Evolution diretamente a cada chamada.
+  let autorizado = false
+  try {
+    autorizado = !!e.auth
+  } catch (errAuth) {
+    autorizado = false
+  }
+  if (!autorizado && !recebida) {
+    return e.json(401, { ok: false, erro: 'Faça login ou envie X-API-Key.' })
+  }
   const urlBase = (
     $os.getenv('WHATSAPP_EVOLUTION_URL') ||
     $os.getenv('EVOLUTION_API_URL') ||
