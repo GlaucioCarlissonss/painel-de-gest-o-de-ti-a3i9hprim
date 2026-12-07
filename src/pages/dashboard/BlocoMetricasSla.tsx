@@ -13,16 +13,23 @@ import { cn } from '@/lib/utils'
 /** Atualiza em risco/vencidos a cada minuto (dependem da hora atual). */
 const MS_TICK = 60_000
 
-/** Classes de cor do semáforo (paleta IARX do tailwind.config.ts). */
+/**
+ * Cor do semáforo para TEXTO no modo dia.
+ *
+ * Regra do dono (07/12/2026): nada de amarelo como cor de texto sobre branco.
+ * O amarelo puro (#E5C05B) dá 1,75:1 — ilegível. Estes tons são o mesmo matiz
+ * escurecido até passar em contraste: mostarda 6,7:1, vermelho 7,3:1, verde 5,3:1.
+ * O amarelo puro continua valendo como superfície grande (barra, faixa).
+ */
 const CLASSE_SEMAFORO: Record<SemaforoSla, string> = {
-  ok: 'text-iarx-verde',
-  atencao: 'text-iarx-amarelo',
-  critico: 'text-iarx-vermelho-claro',
+  ok: 'text-[#267A43]',
+  atencao: 'text-[#725912]',
+  critico: 'text-[#A81F22]',
 }
 const BORDA_SEMAFORO: Record<SemaforoSla, string> = {
-  ok: 'border-t-iarx-verde',
-  atencao: 'border-t-iarx-amarelo',
-  critico: 'border-t-iarx-vermelho-claro',
+  ok: 'border-t-[#3FA45B]',
+  atencao: 'border-t-[#E5C05B]',
+  critico: 'border-t-[#D42B2E]',
 }
 
 export function BlocoMetricasSla({ chamados }: { chamados: Chamado[] }) {
@@ -65,9 +72,9 @@ export function BlocoMetricasSla({ chamados }: { chamados: Chamado[] }) {
             {m.totalEncerrados === 0 && ' — ainda sem histórico de encerrados'}
           </p>
           <p className="mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-400">
-            Semáforo: <span className="font-semibold text-iarx-verde">≥ 90%</span> ·{' '}
-            <span className="font-semibold text-iarx-amarelo">70–89%</span> ·{' '}
-            <span className="font-semibold text-iarx-vermelho-claro">&lt; 70%</span>
+            Semáforo: <span className="font-semibold text-[#267A43]">≥ 90%</span> ·{' '}
+            <span className="font-semibold text-[#725912]">70–89%</span> ·{' '}
+            <span className="font-semibold text-[#A81F22]">&lt; 70%</span>
           </p>
         </div>
 
@@ -77,16 +84,16 @@ export function BlocoMetricasSla({ chamados }: { chamados: Chamado[] }) {
             rotulo="Em risco"
             valor={String(m.emRisco)}
             descricao="abertos com menos de 20% do SLA restante"
-            corClasse={m.emRisco > 0 ? 'text-iarx-amarelo' : 'text-iarx-verde'}
-            bordaClasse={m.emRisco > 0 ? 'border-t-iarx-amarelo' : 'border-t-iarx-verde'}
+            corClasse={m.emRisco > 0 ? 'text-[#725912]' : 'text-[#267A43]'}
+            bordaClasse={m.emRisco > 0 ? 'border-t-[#E5C05B]' : 'border-t-[#3FA45B]'}
             icone={<AlertTriangle className="w-4 h-4" aria-hidden />}
           />
           <CartaoApoio
             rotulo="Vencidos"
             valor={String(m.vencidos)}
             descricao="abertos com prazo estourado"
-            corClasse={m.vencidos > 0 ? 'text-iarx-vermelho-claro' : 'text-iarx-verde'}
-            bordaClasse={m.vencidos > 0 ? 'border-t-iarx-vermelho-claro' : 'border-t-iarx-verde'}
+            corClasse={m.vencidos > 0 ? 'text-[#A81F22]' : 'text-[#267A43]'}
+            bordaClasse={m.vencidos > 0 ? 'border-t-[#D42B2E]' : 'border-t-[#3FA45B]'}
             icone={<Clock className="w-4 h-4" aria-hidden />}
           />
           <CartaoApoio

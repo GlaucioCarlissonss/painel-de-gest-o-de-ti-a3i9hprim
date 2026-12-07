@@ -1,11 +1,19 @@
 // src/components/LogoIarx.tsx
-// Marca IARX — símbolo de 4 barras diagonais + assinatura.
+// Marca IARX — símbolo de 4 barras diagonais + assinatura com a arte oficial.
 //
 // Hierarquia definida pelo dono (07/12/2026): a FERRAMENTA vem primeiro e com
-// o maior destaque; o IARX vem abaixo ou ao lado, em corpo menor, como
-// assinatura/chancela de marca ("by IARX"). NUNCA "IARX — Ferramenta".
+// o maior destaque; o IARX vem na MESMA linha da descrição, em corpo menor,
+// como assinatura ("by" + arte). NUNCA "IARX — Ferramenta".
+// As linhas coloridas ficam só no símbolo principal, nunca na assinatura.
+//
+// REGRA DE COR NO MODO DIA (ordem do dono, 07/12/2026):
+//   - nada de amarelo como cor de texto sobre branco (1,75:1 — ilegível);
+//   - nada de texto branco sobre amarelo;
+//   - texto e ícone usam IARX_LEITURA, com contraste medido;
+//   - o amarelo puro fica só em superfície grande sem informação.
 // Nenhuma lógica funcional — apenas identidade visual.
 import { cn } from '@/lib/utils'
+import { ArteIarx } from '@/components/brand/ArteIarx'
 
 /** Paleta institucional IARX — fonte única. */
 export const IARX = {
@@ -15,6 +23,18 @@ export const IARX = {
   vermelho: '#D42B2E',
   neutro: '#1D1D1D',
   branco: '#FFFFFF',
+} as const
+
+/**
+ * Tons de LEITURA no modo dia (contraste medido sobre branco):
+ * marinho #2F4676 → 9,3:1 · mostarda #725912 → 6,7:1 ·
+ * azul #2E4E70 → 8,6:1 · vermelho #A81F22 → 7,3:1.
+ */
+export const IARX_LEITURA = {
+  marinho: '#2F4676',
+  mostarda: '#725912',
+  azul: '#2E4E70',
+  vermelho: '#A81F22',
 } as const
 
 /**
@@ -62,11 +82,8 @@ export function BarrasIarx({
 }
 
 /**
- * Linhas do rodapé — as 4 barras da marca em versão discreta.
- *
- * Pedido do dono (07/12/2026): a logo com as linhas verticais não deve
- * aparecer junto do nome. As barras descem para o rodapé como uma faixa fina
- * de cores, com opacidade baixa.
+ * Faixa fina das 4 cores, para o rodapé. Não entra na assinatura: lá quem
+ * assina é a arte (ord. do dono, 07/12/2026).
  */
 export function LinhasIarx({
   className,
@@ -95,41 +112,36 @@ export function LinhasIarx({
 }
 
 /**
- * Assinatura de marca: "by IARX" em corpo menor, SEM o símbolo.
- * É a chancela que acompanha o nome da ferramenta, nunca o protagonista.
+ * Assinatura de marca: "by" + a ARTE oficial, SEM as linhas.
+ * `alturaArte` padrão 16px — medido na tela: abaixo disso a arte não se lê.
  */
 export function AssinaturaIarx({
   className,
   tonClaro = false,
-  prefixo = 'by',
+  alturaArte = 16,
 }: {
   className?: string
   tonClaro?: boolean
-  prefixo?: string
+  alturaArte?: number
 }) {
-  // Ord. do dono (07/12/2026): o "by IARX" usa a faixa horizontal de 4 cores.
   return (
-    <span className={cn('inline-flex items-center gap-1.5 select-none', className)}>
-      <LinhasIarx altura={9} largura={16} opacidade={0.9} />
+    <span className={cn('inline-flex items-center gap-1 select-none', className)}>
       <span
         className={cn(
-          'text-[11px] font-medium leading-none tracking-wide',
+          'text-[11px] font-medium leading-none',
           tonClaro ? 'text-slate-300' : 'text-slate-500',
         )}
       >
-        {prefixo && <span className="mr-1 opacity-70">{prefixo}</span>}
-        <span
-          className={cn('font-bold tracking-tight', tonClaro ? 'text-white' : 'text-[#1E2A4A]')}
-        >
-          IARX
-        </span>
+        by
       </span>
+      <ArteIarx altura={alturaArte} />
     </span>
   )
 }
 
 /**
- * Marca completa, na ordem certa: NOME DA FERRAMENTA grande + "by IARX" abaixo.
+ * Marca completa, na ordem certa: NOME DA FERRAMENTA grande e, na MESMA linha
+ * dele, a descrição seguida de "by" + arte. Sem descrição, a assinatura desce.
  */
 export function MarcaFerramenta({
   ferramenta,
@@ -146,7 +158,6 @@ export function MarcaFerramenta({
   tamanhoSimbolo?: number
   comAssinatura?: boolean
 }) {
-  // Ord. do dono (07/12/2026): a logo PRINCIPAL mantém o símbolo de barras.
   return (
     <span className={cn('flex items-center gap-2.5 min-w-0', className)}>
       <BarrasIarx tamanho={tamanhoSimbolo} tonClaro={tonClaro} />
@@ -154,22 +165,38 @@ export function MarcaFerramenta({
         <span
           className={cn(
             'text-[17px] font-extrabold tracking-tight truncate',
-            tonClaro ? 'text-white' : 'text-[#1E2A4A]',
+            tonClaro ? 'text-white' : 'text-[#2F4676]',
           )}
         >
           {ferramenta}
         </span>
         {descricao && (
-          <span
-            className={cn(
-              'mt-1 text-[11px] font-medium leading-none truncate',
-              tonClaro ? 'text-slate-400' : 'text-slate-500',
+          <span className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 min-w-0">
+            <span
+              className={cn(
+                'text-[11px] font-medium leading-none truncate',
+                tonClaro ? 'text-slate-400' : 'text-slate-500',
+              )}
+            >
+              {descricao}
+            </span>
+            {comAssinatura && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'text-[11px] leading-none',
+                    tonClaro ? 'text-slate-500' : 'text-slate-400',
+                  )}
+                >
+                  ·
+                </span>
+                <AssinaturaIarx tonClaro={tonClaro} />
+              </>
             )}
-          >
-            {descricao}
           </span>
         )}
-        {comAssinatura && <AssinaturaIarx className="mt-1.5" tonClaro={tonClaro} />}
+        {!descricao && comAssinatura && <AssinaturaIarx className="mt-1.5" tonClaro={tonClaro} />}
       </span>
     </span>
   )
@@ -177,7 +204,7 @@ export function MarcaFerramenta({
 
 /**
  * Compatibilidade com o uso anterior: desenha o NOME DA FERRAMENTA em destaque
- * e, abaixo, a assinatura "by IARX". `subtitulo` vira a linha de descrição.
+ * e, abaixo ou ao lado, a assinatura "by" + arte.
  */
 export function LogoIarx({
   className,

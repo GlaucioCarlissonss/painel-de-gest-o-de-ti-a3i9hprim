@@ -80,7 +80,7 @@ export function BadgeConexao({ estado }: { estado: EstadoWhats }) {
     },
     conectando: {
       rotulo: 'Conectando…',
-      classes: 'bg-iarx-amarelo-claro text-iarx-amarelo-escuro border-iarx-amarelo/40',
+      classes: 'bg-iarx-amarelo-claro text-[#725912] border-iarx-amarelo/40',
       pulso: true,
     },
     conectado: {

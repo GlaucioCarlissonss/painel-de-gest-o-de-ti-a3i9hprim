@@ -10,7 +10,7 @@ import { ROTULO_PERFIL } from '@/lib/papeis'
 import { iniciaisDe } from '@/components/badgesOperacao'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import SidebarNav from '@/components/SidebarNav'
-import LogoIarx, { LinhasIarx } from '@/components/LogoIarx'
+import LogoIarx, { AssinaturaIarx } from '@/components/LogoIarx'
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -216,7 +216,7 @@ export default function Layout() {
             </Tooltip>
 
             {/* Demo indicator pill */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-iarx-amarelo-claro border border-iarx-amarelo-escuro/30 text-iarx-azul-marinho text-xs font-medium">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-iarx-amarelo-claro border border-iarx-amarelo-escuro/30 text-[#2F4676] text-xs font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-iarx-vermelho animate-pulse" />
               <span>Dados do banco</span>
             </div>
@@ -248,8 +248,9 @@ export default function Layout() {
         {/* Global Footer note */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-slate-200 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-            <LinhasIarx altura={3} largura={26} />
-            <span>Service Desk v1.0 · by IARX · Locação de Equipamentos de TI & Service Desk</span>
+            <span>Service Desk v1.0 · by</span>
+            <AssinaturaIarx />
+            <span className="text-slate-400">· Locação de Equipamentos de TI & Service Desk</span>
           </span>
           <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>
