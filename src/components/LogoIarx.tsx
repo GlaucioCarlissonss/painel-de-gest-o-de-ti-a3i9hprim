@@ -107,8 +107,10 @@ export function AssinaturaIarx({
   tonClaro?: boolean
   prefixo?: string
 }) {
+  // Ord. do dono (07/12/2026): o "by IARX" usa a faixa horizontal de 4 cores.
   return (
     <span className={cn('inline-flex items-center gap-1.5 select-none', className)}>
+      <LinhasIarx altura={9} largura={16} opacidade={0.9} />
       <span
         className={cn(
           'text-[11px] font-medium leading-none tracking-wide',
@@ -144,10 +146,10 @@ export function MarcaFerramenta({
   tamanhoSimbolo?: number
   comAssinatura?: boolean
 }) {
-  // Ord. do dono (07/12/2026): o cabeçalho não leva mais o símbolo de barras.
-  void tamanhoSimbolo
+  // Ord. do dono (07/12/2026): a logo PRINCIPAL mantém o símbolo de barras.
   return (
     <span className={cn('flex items-center gap-2.5 min-w-0', className)}>
+      <BarrasIarx tamanho={tamanhoSimbolo} tonClaro={tonClaro} />
       <span className="flex flex-col leading-none min-w-0">
         <span
           className={cn(
