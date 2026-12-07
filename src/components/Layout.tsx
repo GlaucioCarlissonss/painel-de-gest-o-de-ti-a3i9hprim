@@ -10,7 +10,7 @@ import { ROTULO_PERFIL } from '@/lib/papeis'
 import { iniciaisDe } from '@/components/badgesOperacao'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import SidebarNav from '@/components/SidebarNav'
-import LogoIarx from '@/components/LogoIarx'
+import LogoIarx, { LinhasIarx } from '@/components/LogoIarx'
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -247,7 +247,10 @@ export default function Layout() {
 
         {/* Global Footer note */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-slate-200 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>Service Desk v1.0 · by IARX · Locação de Equipamentos de TI & Service Desk</span>
+          <span className="flex items-center gap-2">
+            <LinhasIarx altura={3} largura={26} />
+            <span>Service Desk v1.0 · by IARX · Locação de Equipamentos de TI & Service Desk</span>
+          </span>
           <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>
       </div>
