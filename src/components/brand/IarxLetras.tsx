@@ -16,14 +16,11 @@ import { cn } from '@/lib/utils'
 
 /** As quatro letras e a cor de cada uma, na ordem da palavra. */
 export const LETRAS_IARX = [
-  { letra: 'I', cor: '#DCC864' },
-  { letra: 'A', cor: '#3C648C' },
-  { letra: 'R', cor: '#14283C' },
-  { letra: 'X', cor: '#C82828' },
+  { letra: 'I', cor: '#E5C05B' },
+  { letra: 'A', cor: '#4A7EB5' },
+  { letra: 'R', cor: '#3C648C' },
+  { letra: 'X', cor: '#D42B2E' },
 ] as const
-
-/** Sombra só no amarelo, só no modo dia: é a única letra que não se sustenta. */
-const SOMBRA_AMARELO = '0 1px 0 rgba(20,40,60,0.28), 0 0 1px rgba(20,40,60,0.45)'
 
 export function IarxLetras({
   className,
@@ -52,7 +49,10 @@ export function IarxLetras({
           aria-hidden="true"
           style={{
             color: cor,
-            textShadow: !tonClaro && letra === 'I' ? SOMBRA_AMARELO : undefined,
+            textShadow:
+              !tonClaro && letra === 'I'
+                ? '0 1px 0 rgba(20,40,60,0.28), 0 0 1px rgba(20,40,60,0.45)'
+                : undefined,
           }}
         >
           {letra}
