@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Menu, X, LogOut, Bell, Search, Monitor, AlertTriangle, RefreshCw } from 'lucide-react'
+import { Menu, X, LogOut, Bell, Search, AlertTriangle, RefreshCw } from 'lucide-react'
 import BalaoSuporte from '@/components/BalaoSuporte'
 import { useAuth } from '@/state/AuthContext'
 import { useAppData } from '@/state/AppDataContext'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ROTULO_PERFIL } from '@/lib/papeis'
 import { iniciaisDe } from '@/components/badgesOperacao'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import SidebarNav from '@/components/SidebarNav'
+import SidebarNav, { AZUL_ATIVO } from '@/components/SidebarNav'
 import LogoIarx, { AssinaturaIarx } from '@/components/LogoIarx'
+
+// FUNDO CLARO NA CASCA (ord. do dono, 07/12/2026): a sidebar era navy #0F172A e
+// agora é cinza claro neutro (#F4F5F7, borda #E2E4E8). Como o fundo clareou,
+// TODO texto e ícone desta casca é escuro (#2B2F36 / #4B5563); o card do
+// usuário no pé e o drawer do celular seguem a mesma regra. A página fica
+// #FAFAFB, um tom abaixo da sidebar, para a barra ainda se destacar.
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -34,38 +39,40 @@ export default function Layout() {
     navigate('/login', { replace: true })
   }
 
-  const isCurrentActive = (path: string) => {
-    if (path === '/') return location.pathname === '/'
-    return location.pathname.startsWith(path)
-  }
-
   const handleNavClick = () => {
     setMobileMenuOpen(false)
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F1F5F9] text-[#0F172A] font-sans antialiased">
-      {/* Sidebar Desktop (Fixed width 260px, dark navy #0F172A) */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-[260px] lg:fixed lg:inset-y-0 bg-[#0F172A] text-slate-100 border-r border-slate-800 z-30 select-none">
+    <div className="flex min-h-screen bg-[#FAFAFB] text-[#2B2F36] font-sans antialiased">
+      {/* Sidebar Desktop (260px, cinza claro #F4F5F7) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-[260px] lg:fixed lg:inset-y-0 bg-[#F4F5F7] text-[#2B2F36] border-r border-[#E2E4E8] z-30 select-none">
         {/* Brand block */}
-        {/* Marca: nome da FERRAMENTA em destaque, "by IARX" pequeno abaixo. */}
-        <div className="flex items-center gap-3 px-5 py-6 border-b border-slate-800/80">
-          <LogoIarx tonClaro subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
+        {/* Marca: nome da FERRAMENTA em destaque, "by IARX" pequeno na linha da
+            descrição. Sobre fundo claro, cor de leitura (sem tonClaro). */}
+        <div className="flex items-center gap-3 px-5 py-6 border-b border-[#E2E4E8]">
+          <LogoIarx subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
         </div>
 
         {/* Primary Navigation */}
         <SidebarNav onNavigate={handleNavClick} />
 
-        {/* Bottom User Card */}
-        <div className="p-4 border-t border-slate-800/80 bg-slate-900/40">
-          <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-800/40 border border-slate-800">
+        {/* Bottom User Card — fundo branco sobre a sidebar clara */}
+        <div className="p-4 border-t border-[#E2E4E8]">
+          <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-white border border-[#E2E4E8]">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex items-center justify-center w-9 h-9 rounded-full bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold text-xs shrink-0">
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full text-white font-semibold text-xs shrink-0"
+                style={{ backgroundColor: AZUL_ATIVO }}
+                aria-hidden="true"
+              >
                 {iniciaisDe(usuario?.nome ?? '—')}
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-xs font-semibold text-white truncate">{usuario?.nome}</span>
-                <span className="text-[11px] text-slate-400 truncate">
+                <span className="text-xs font-semibold text-[#2B2F36] truncate">
+                  {usuario?.nome}
+                </span>
+                <span className="text-[11px] text-[#6B7280] truncate">
                   {usuario ? ROTULO_PERFIL[usuario.perfil] : ''}
                 </span>
               </div>
@@ -75,7 +82,7 @@ export default function Layout() {
                 <button
                   type="button"
                   aria-label="Sair da sessão"
-                  className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  className="p-1.5 rounded-md text-[#6B7280] hover:text-[#2B2F36] hover:bg-[#EEF0F3] transition-colors"
                   onClick={logout}
                 >
                   <LogOut className="w-4 h-4" />
@@ -89,27 +96,31 @@ export default function Layout() {
         </div>
       </aside>
 
-      {/* Mobile Top Header (screen < 1024px) */}
-      <header className="lg:hidden fixed top-0 inset-x-0 h-16 bg-[#0F172A] text-white border-b border-slate-800 z-40 flex items-center justify-between px-4">
+      {/* Mobile Top Header (screen < 1024px) — cinza claro, texto escuro */}
+      <header className="lg:hidden fixed top-0 inset-x-0 h-16 bg-[#F4F5F7] text-[#2B2F36] border-b border-[#E2E4E8] z-40 flex items-center justify-between px-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-2 rounded-lg text-[#4B5563] hover:text-[#2B2F36] hover:bg-[#EEF0F3] transition-colors"
             aria-label="Abrir menu de navegação"
           >
             <Menu className="w-6 h-6" />
           </button>
           <div className="flex items-center gap-2">
-            <LogoIarx tonClaro subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
+            <LogoIarx subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex px-2 py-0.5 text-[11px] font-medium bg-iarx-azul-marinho/60 text-iarx-azul-claro border border-iarx-azul-claro/50 rounded-full">
+          <span className="hidden sm:inline-flex px-2 py-0.5 text-[11px] font-medium bg-white text-[#3C648C] border border-[#C9D4E2] rounded-full">
             Banco
           </span>
-          <div className="w-8 h-8 rounded-full bg-iarx-azul-claro/30 text-iarx-azul-claro border border-iarx-azul-claro/50 flex items-center justify-center text-xs font-semibold">
+          <div
+            className="w-8 h-8 rounded-full text-white flex items-center justify-center text-xs font-semibold"
+            style={{ backgroundColor: AZUL_ATIVO }}
+            aria-hidden="true"
+          >
             {iniciaisDe(usuario?.nome ?? '—')}
           </div>
         </div>
@@ -118,25 +129,25 @@ export default function Layout() {
       {/* Mobile Drawer Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity"
+          className="lg:hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 transition-opacity"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
-      {/* Mobile Slide-in Drawer */}
+      {/* Mobile Slide-in Drawer — mesmo cinza claro da sidebar */}
       <div
-        className={`lg:hidden fixed inset-y-0 left-0 w-72 bg-[#0F172A] text-slate-100 z-50 flex flex-col transform transition-transform duration-200 ease-in-out border-r border-slate-800 ${
+        className={`lg:hidden fixed inset-y-0 left-0 w-72 bg-[#F4F5F7] text-[#2B2F36] z-50 flex flex-col transform transition-transform duration-200 ease-in-out border-r border-[#E2E4E8] ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800">
+        <div className="flex items-center justify-between px-5 py-5 border-b border-[#E2E4E8]">
           <div className="flex items-center gap-2.5">
-            <LogoIarx tonClaro subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
+            <LogoIarx subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
           </div>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#2B2F36] hover:bg-[#EEF0F3] transition-colors"
             aria-label="Fechar menu"
           >
             <X className="w-5 h-5" />
@@ -145,22 +156,26 @@ export default function Layout() {
 
         <SidebarNav onNavigate={handleNavClick} compact />
 
-        <div className="p-4 border-t border-slate-800 bg-slate-900/40">
-          <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-800/40 border border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-iarx-azul-claro/30 text-iarx-azul-claro border border-iarx-azul-claro/50 flex items-center justify-center text-xs font-semibold">
+        <div className="p-4 border-t border-[#E2E4E8]">
+          <div className="flex items-center justify-between gap-3 p-2 rounded-lg bg-white border border-[#E2E4E8]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-8 h-8 shrink-0 rounded-full text-white flex items-center justify-center text-xs font-semibold"
+                style={{ backgroundColor: AZUL_ATIVO }}
+                aria-hidden="true"
+              >
                 {iniciaisDe(usuario?.nome ?? '—')}
               </div>
-              <div>
-                <div className="text-xs font-semibold text-white">{usuario?.nome}</div>
-                <div className="text-[10px] text-slate-400">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#2B2F36] truncate">{usuario?.nome}</div>
+                <div className="text-[10px] text-[#6B7280] truncate">
                   {usuario ? ROTULO_PERFIL[usuario.perfil] : ''}
                 </div>
               </div>
             </div>
             <button
               type="button"
-              className="p-1 text-slate-400 hover:text-white"
+              className="p-1 text-[#6B7280] hover:text-[#2B2F36]"
               onClick={logout}
               aria-label="Sair"
             >
@@ -173,7 +188,7 @@ export default function Layout() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-[260px]">
         {/* Top Bar for Desktop and Tablet (with Search, Bell and Demo pill) */}
-        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4 mt-16 lg:mt-0">
+        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-[#E2E4E8] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4 mt-16 lg:mt-0">
           <div className="flex items-center gap-3 flex-1 max-w-md">
             <div className="relative w-full">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -182,7 +197,7 @@ export default function Layout() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar equipamentos, chamados, clientes…"
-                className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-slate-900 placeholder-slate-400 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-iarx-azul-claro/20 focus:border-iarx-azul-claro transition-all"
+                className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-slate-900 placeholder-slate-400 rounded-lg border border-[#E2E4E8] focus:outline-none focus:ring-2 focus:ring-[#3C648C]/20 focus:border-[#3C648C] transition-all"
               />
               {searchQuery && (
                 <button
@@ -246,7 +261,7 @@ export default function Layout() {
         </main>
 
         {/* Global Footer note */}
-        <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-slate-200 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+        <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-[#E2E4E8] bg-white/60 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span className="flex items-center gap-2">
             <span>Service Desk v1.0 · by</span>
             <AssinaturaIarx />

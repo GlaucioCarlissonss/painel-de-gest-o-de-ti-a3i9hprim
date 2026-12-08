@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/state/AuthContext'
 import { PERFIS, HOME_POR_PERFIL } from '@/lib/papeis'
-import LogoIarx from '@/components/LogoIarx'
+import LogoIarx, { AssinaturaIarx } from '@/components/LogoIarx'
 import FaqChat from '@/components/FaqChat'
 
 // Usuários de demonstração criados pela migração 1750000002 (seed idempotente).
@@ -61,28 +61,32 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#F1F5F9] flex flex-col lg:flex-row font-sans">
-      {/* Coluna esquerda: marca e contexto (navy) */}
-      <aside className="lg:w-[42%] bg-[#0F172A] text-slate-100 flex flex-col justify-between p-8 lg:p-12">
-        {/* Marca: nome da FERRAMENTA em destaque, "by IARX" abaixo como chancela. */}
+    <div className="min-h-dvh bg-[#FAFAFB] flex flex-col lg:flex-row font-sans">
+      {/* Coluna esquerda: marca e contexto (cinza claro, texto escuro —
+          ord. do dono 07/12/2026: o fundo escuro saiu também do login). */}
+      <aside className="lg:w-[42%] bg-[#F4F5F7] border-r border-[#E2E4E8] text-[#2B2F36] flex flex-col justify-between p-8 lg:p-12">
+        {/* Marca: nome da FERRAMENTA em destaque, "by IARX" na linha da descrição. */}
         <div className="flex items-center gap-3">
           <LogoIarx
-            tonClaro
             subtitulo="Locações & Atendimento"
             ferramenta="Service Desk"
             className="[&_svg]:h-11 [&_svg]:w-11"
           />
         </div>
         <div className="my-10 lg:my-0">
-          <h1 className="text-3xl lg:text-4xl font-bold text-white leading-tight max-w-md">
+          <h1 className="text-3xl lg:text-4xl font-bold text-[#2B2F36] leading-tight max-w-md">
             Service Desk
           </h1>
-          <p className="mt-4 text-sm lg:text-base text-slate-300 max-w-md">
+          <p className="mt-4 text-sm lg:text-base text-[#4B5563] max-w-md">
             Locação de equipamentos, service desk com SLA e visão de resultado — um acesso unificado
             para gestores, técnicos e clientes.
           </p>
         </div>
-        <p className="text-xs text-slate-500">Uma solução IARX · Skip Cloud</p>
+        <p className="text-xs text-[#6B7280] flex items-center gap-2">
+          <span>Uma solução</span>
+          <AssinaturaIarx />
+          <span>· Skip Cloud</span>
+        </p>
       </aside>
 
       {/* Coluna direita: formulário */}

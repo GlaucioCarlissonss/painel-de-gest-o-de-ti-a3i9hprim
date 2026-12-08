@@ -1,6 +1,11 @@
 // Navegação agrupada por trabalho — nomenclatura segue a arquitetura de
 // informação do repositório de referência STI.IARX (docs/08): grupos respondem
 // "o que eu vim fazer aqui", e "Títulos a pagar/receber" em vez de "contas".
+//
+// FUNDO CLARO (ord. do dono, 07/12/2026): a sidebar deixou de ser navy #0F172A
+// e passou a cinza claro neutro. Por isso TODO texto e ícone daqui é escuro —
+// texto claro sobre claro é ilegível. Paleta: fundo #F4F5F7, borda #E2E4E8,
+// texto #2B2F36, item ativo com fundo branco e barra azul #3C648C à esquerda.
 import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -52,6 +57,9 @@ const navItems: NavItemConfig[] = [
   { path: '/admin/alertas-sla', label: 'Alertas de SLA', icon: BellRing, soAdmin: true },
 ]
 
+/** Azul da marca nas letras = azul do item ativo (ord. do dono, 07/12/2026). */
+export const AZUL_ATIVO = '#3C648C'
+
 export default function SidebarNav({
   onNavigate,
   compact = false,
@@ -77,8 +85,8 @@ export default function SidebarNav({
       podeAcessar(usuario.perfil, item.path),
   )
   return (
-    <nav className={`flex-1 px-3 ${py} space-y-1.5 overflow-y-auto`}>
-      <div className="px-3 pb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+    <nav className={`flex-1 px-3 ${py} space-y-1 overflow-y-auto`}>
+      <div className="px-3 pb-2 text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider">
         Menu Principal
       </div>
       {itens.map((item) => (
@@ -89,24 +97,30 @@ export default function SidebarNav({
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              'relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group',
+              'relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 group',
               isActive
-                ? 'text-white bg-slate-800/80 shadow-sm'
-                : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.06]',
+                ? 'bg-white text-[#2B2F36] font-semibold shadow-sm ring-1 ring-[#E2E4E8]'
+                : 'text-[#4B5563] hover:text-[#2B2F36] hover:bg-white/70',
             )
           }
         >
           {({ isActive }) => (
             <>
               {isActive && (
-                <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-iarx-amarelo rounded-r-md" />
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-md"
+                  style={{ backgroundColor: AZUL_ATIVO }}
+                />
               )}
               <div className="flex items-center gap-3 min-w-0">
                 <item.icon
                   className={cn(
                     'w-5 h-5 shrink-0 transition-colors',
-                    isActive ? 'text-iarx-amarelo' : 'text-[#94A3B8] group-hover:text-white',
+                    isActive ? '' : 'text-[#6B7280] group-hover:text-[#2B2F36]',
                   )}
+                  style={isActive ? { color: AZUL_ATIVO } : undefined}
+                  aria-hidden="true"
                 />
                 <span className="truncate">{item.label}</span>
               </div>
@@ -115,9 +129,10 @@ export default function SidebarNav({
                   className={cn(
                     'inline-flex items-center justify-center px-2 py-0.5 text-xs font-semibold rounded-full shrink-0',
                     isActive
-                      ? 'bg-iarx-azul-claro text-white'
-                      : 'bg-slate-800 text-slate-300 group-hover:bg-slate-700',
+                      ? 'text-white'
+                      : 'bg-[#E2E4E8] text-[#4B5563] group-hover:bg-[#D8DBE0]',
                   )}
+                  style={isActive ? { backgroundColor: AZUL_ATIVO } : undefined}
                 >
                   {contadores[item.path]}
                 </span>
