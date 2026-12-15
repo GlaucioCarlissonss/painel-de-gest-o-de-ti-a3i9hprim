@@ -42,6 +42,13 @@ const TIPOS_PORTAL: { valor: TipoChamado; rotulo: string }[] = [
   { valor: 'Projeto de Infra', rotulo: 'Projeto de infraestrutura' },
   { valor: 'Dados', rotulo: 'Relatórios e dados' },
   { valor: 'Automação', rotulo: 'Automação de processos' },
+  { valor: 'Locação de Equipamento', rotulo: 'Locação de equipamento' },
+  { valor: 'Hora-Homem TI', rotulo: 'Hora-homem em TI' },
+  { valor: 'Suporte de TI', rotulo: 'Suporte de TI (atendimento geral)' },
+  { valor: 'Manutenção de Equipamentos', rotulo: 'Manutenção de equipamentos' },
+  { valor: 'Desenvolvimento de Soluções', rotulo: 'Desenvolvimento de soluções' },
+  { valor: 'Automações', rotulo: 'Automações' },
+  { valor: 'Agentes Autônomos', rotulo: 'Agentes autônomos' },
 ]
 
 const PASSOS = ['Equipamento', 'Problema', 'Confirmação'] as const
@@ -50,6 +57,7 @@ interface Props {
   aberto: boolean
   onFechar: () => void
   clienteNome: string
+  clienteId?: string
   locacoesDoCliente: Locacao[]
   onEnviar: (entrada: EntradaChamado, anexos: File[]) => void
 }
@@ -58,6 +66,7 @@ export default function BotAberturaChamado({
   aberto,
   onFechar,
   clienteNome,
+  clienteId,
   locacoesDoCliente,
   onEnviar,
 }: Props) {
@@ -95,6 +104,7 @@ export default function BotAberturaChamado({
   const avancarParaConfirmacao = () => {
     const entrada: EntradaChamado = {
       clienteNome,
+      clienteId,
       tipo,
       descricao,
       equipamento: equipamento || undefined,
@@ -114,6 +124,7 @@ export default function BotAberturaChamado({
     onEnviar(
       {
         clienteNome,
+        clienteId,
         tipo,
         descricao,
         equipamento: equipamento || undefined,

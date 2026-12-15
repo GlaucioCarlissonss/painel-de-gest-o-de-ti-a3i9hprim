@@ -230,7 +230,7 @@ export function LogoIarx({
   wordmark = true,
   subtitulo,
   tonClaro = false,
-  ferramenta = 'Service Desk',
+  ferramenta = 'Serviços & Atendimento',
 }: {
   className?: string
   wordmark?: boolean

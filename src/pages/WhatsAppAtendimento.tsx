@@ -291,7 +291,7 @@ async function carregarConversasReais(): Promise<ConversaZap[]> {
 /* ------------------------------ Componente ------------------------------ */
 
 export default function WhatsAppAtendimento() {
-  const { chamados, abrirChamado } = useAppData()
+  const { chamados, abrirChamado, clientes } = useAppData()
   const [estadoConexao, setEstadoConexao] = useState<EstadoWhats>('carregando')
   const [detalheConexao, setDetalheConexao] = useState('')
   const [modoReal, setModoReal] = useState(false)
@@ -312,7 +312,7 @@ export default function WhatsAppAtendimento() {
   const fimMensagensRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    document.title = 'WhatsApp | Service Desk IARX'
+    document.title = 'WhatsApp | Serviços & Atendimento'
   }, [])
 
   // Estado da conexão: 1 consulta ao abrir e nova consulta quando muda o número
@@ -484,8 +484,16 @@ export default function WhatsAppAtendimento() {
   const abrirNovoChamado = async () => {
     if (!selecionada || !descricaoNovo.trim()) return
     const primeira = selecionada.mensagens.find((m) => m.autor === 'cliente')?.texto ?? ''
+    // Resolve o cliente pelo contato quando o nome casa com o cadastro; se não
+    // casar, grava só o nome (texto) como hoje — sem quebrar o fluxo.
+    const clienteResolvido = clientes.find(
+      (c) =>
+        c.nome === selecionada.contato ||
+        selecionada.contato.toLowerCase().startsWith(c.nome.toLowerCase()),
+    )
     const criado = abrirChamado({
-      clienteNome: selecionada.contato,
+      clienteNome: clienteResolvido?.nome ?? selecionada.contato,
+      clienteId: clienteResolvido?.id,
       tipo: 'Suporte N1',
       descricao: `[WhatsApp ${selecionada.telefone}] ${descricaoNovo.trim()}`,
       equipamento: primeira || undefined,
@@ -1005,7 +1013,7 @@ export default function WhatsAppAtendimento() {
 
       <footer className="flex items-center gap-2 text-xs text-slate-400">
         <LogoIarx wordmark={false} className="[&_svg]:h-4 [&_svg]:w-4" />
-        Service Desk IARX · Módulo WhatsApp
+        Serviços & Atendimento · Módulo WhatsApp
       </footer>
     </div>
   )

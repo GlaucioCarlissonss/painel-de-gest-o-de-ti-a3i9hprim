@@ -268,6 +268,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         id: `temp-${novoId('ch')}`,
         numero,
         cliente: entrada.clienteNome,
+        clienteId: entrada.clienteId,
         equipamento: entrada.equipamento,
         tipo: entrada.tipo,
         prioridade: resultado.escalonar ? 'Alta' : resultado.prioridade,
@@ -291,6 +292,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           const form = new FormData()
           form.append('numero', numero)
           form.append('cliente', local.cliente)
+          form.append('clienteId', local.clienteId ?? '')
           form.append('equipamento', local.equipamento ?? '')
           form.append('tipo', local.tipo)
           form.append('prioridade', local.prioridade)
@@ -309,6 +311,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           const criado = await pb.collection('chamados').create({
             numero,
             cliente: local.cliente,
+            clienteId: local.clienteId ?? '',
             equipamento: local.equipamento ?? '',
             tipo: local.tipo,
             prioridade: local.prioridade,

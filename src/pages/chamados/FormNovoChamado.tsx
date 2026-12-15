@@ -26,17 +26,27 @@ import {
 } from '@/lib/regras'
 import { ANEXOS_ACEITOS, motivoRejeicao } from '@/services/anexos'
 
+// Tipos de serviço do escopo amplo (Serviços & Atendimento): suporte, locação,
+// hora-homem, manutenção, desenvolvimento, automações e agentes autônomos.
 const TIPOS: TipoChamado[] = [
   'Suporte N1',
   'Suporte N2',
+  'Suporte de TI',
+  'Manutenção de Equipamentos',
   'Implementação',
   'Projeto de Infra',
   'Dados',
+  'Locação de Equipamento',
+  'Hora-Homem TI',
+  'Desenvolvimento de Soluções',
   'Automação',
+  'Automações',
+  'Agentes Autônomos',
 ]
 
 export interface FormChamado {
   cliente: string
+  clienteId?: string
   tipo: TipoChamado
   equipamento: string
   descricao: string
@@ -82,6 +92,7 @@ export default function FormNovoChamado({
         ? classificarChamado(
             {
               clienteNome: form.cliente,
+              clienteId: form.clienteId,
               tipo: form.tipo,
               descricao: form.descricao,
               equipamento: form.equipamento || undefined,
@@ -122,6 +133,7 @@ export default function FormNovoChamado({
     onEnviar(
       {
         clienteNome: form.cliente,
+        clienteId: form.clienteId,
         tipo: form.tipo,
         descricao: form.descricao,
         equipamento: form.equipamento || undefined,
@@ -137,15 +149,23 @@ export default function FormNovoChamado({
         <div className="space-y-1.5">
           <Label htmlFor="chamado-cliente">Cliente *</Label>
           <Select
-            value={form.cliente}
-            onValueChange={(v) => setForm((f) => ({ ...f, cliente: v, equipamento: '' }))}
+            value={form.clienteId ?? ''}
+            onValueChange={(v) => {
+              const escolhido = clientes.find((c) => c.id === v)
+              setForm((f) => ({
+                ...f,
+                clienteId: v,
+                cliente: escolhido?.nome ?? '',
+                equipamento: '',
+              }))
+            }}
           >
             <SelectTrigger id="chamado-cliente">
               <SelectValue placeholder="Selecione o cliente" />
             </SelectTrigger>
             <SelectContent>
               {clientes.map((c) => (
-                <SelectItem key={c.nome} value={c.nome}>
+                <SelectItem key={c.id ?? c.nome} value={c.id ?? c.nome}>
                   {c.nome}
                   {c.critico ? ' · crítico' : ''}
                 </SelectItem>
@@ -288,7 +308,16 @@ export default function FormNovoChamado({
                 {' '}
                 · SLA{' '}
                 <strong>
-                  {MATRIZ_SLA[form.tipo as 'Suporte N1' | 'Suporte N2'][previsao.prioridade]}h
+                  {
+                    MATRIZ_SLA[
+                      form.tipo as
+                        | 'Suporte N1'
+                        | 'Suporte N2'
+                        | 'Suporte de TI'
+                        | 'Manutenção de Equipamentos'
+                    ][previsao.prioridade]
+                  }
+                  h
                 </strong>
               </>
             )}

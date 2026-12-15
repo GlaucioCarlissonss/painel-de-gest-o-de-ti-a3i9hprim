@@ -1,4 +1,4 @@
-// Centralização dos dados mockados do Service Desk IARX
+// Centralização dos dados mockados do Serviços & Atendimento (IARX)
 // Estruturado para fácil substituição futura por tabelas reais / API.
 // Onda 2: central de chamados, SLA, fila inteligente, designação e locações.
 
@@ -31,6 +31,13 @@ export type TipoChamado =
   | 'Projeto de Infra'
   | 'Dados'
   | 'Automação'
+  | 'Locação de Equipamento'
+  | 'Hora-Homem TI'
+  | 'Suporte de TI'
+  | 'Manutenção de Equipamentos'
+  | 'Desenvolvimento de Soluções'
+  | 'Automações'
+  | 'Agentes Autônomos'
 
 export type PrioridadeChamado = 'Alta' | 'Média' | 'Baixa'
 
@@ -59,6 +66,8 @@ export interface Chamado {
   id: string
   numero: string
   cliente: string
+  /** Id (relation) do cliente na coleção `clientes` — vínculo forte além do nome. */
+  clienteId?: string
   equipamento?: string
   tipo: TipoChamado
   prioridade: PrioridadeChamado
@@ -86,6 +95,8 @@ export interface Tecnico {
 
 export interface Cliente {
   nome: string
+  /** Id do registro na coleção `clientes` (preenchido ao mapear do banco). */
+  id?: string
   segmento: string
   contrato: 'enterprise' | 'padrao'
   critico: boolean
@@ -523,6 +534,6 @@ export const USUARIO_LOGADO = {
   nome: 'Rafael Mendes',
   iniciais: 'RM',
   cargo: 'Admin / Gestor',
-  empresa: 'Service Desk IARX',
-  subtitulo: 'Locações & Service Desk',
+  empresa: 'Serviços & Atendimento',
+  subtitulo: 'Service Desk S&A',
 }

@@ -15,9 +15,14 @@ import { hoje } from '@/lib/hoje'
    Suporte N1 → 4h alta, 8h média, 24h baixa
    Suporte N2 → 8h alta, 24h média, 48h baixa
    Implementação / Projetos → prazo manual na abertura            */
-export const MATRIZ_SLA: Record<'Suporte N1' | 'Suporte N2', Record<PrioridadeChamado, number>> = {
+export const MATRIZ_SLA: Record<
+  'Suporte N1' | 'Suporte N2' | 'Suporte de TI' | 'Manutenção de Equipamentos',
+  Record<PrioridadeChamado, number>
+> = {
   'Suporte N1': { Alta: 4, Média: 8, Baixa: 24 },
   'Suporte N2': { Alta: 8, Média: 24, Baixa: 48 },
+  'Suporte de TI': { Alta: 4, Média: 8, Baixa: 24 },
+  'Manutenção de Equipamentos': { Alta: 8, Média: 24, Baixa: 48 },
 }
 
 export const TIPOS_PROJETO: TipoChamado[] = [
@@ -25,6 +30,11 @@ export const TIPOS_PROJETO: TipoChamado[] = [
   'Projeto de Infra',
   'Dados',
   'Automação',
+  'Automações',
+  'Desenvolvimento de Soluções',
+  'Agentes Autônomos',
+  'Hora-Homem TI',
+  'Locação de Equipamento',
 ]
 
 export const isTipoProjeto = (t: TipoChamado) => TIPOS_PROJETO.includes(t)
@@ -36,6 +46,13 @@ export const ROTULO_TIPO: Record<TipoChamado, string> = {
   'Projeto de Infra': 'Projeto de Infra',
   Dados: 'Dados',
   Automação: 'Automação',
+  'Locação de Equipamento': 'Locação de Equipamento',
+  'Hora-Homem TI': 'Hora-Homem TI',
+  'Suporte de TI': 'Suporte de TI',
+  'Manutenção de Equipamentos': 'Manutenção de Equipamentos',
+  'Desenvolvimento de Soluções': 'Desenvolvimento de Soluções',
+  Automações: 'Automações',
+  'Agentes Autônomos': 'Agentes Autônomos',
 }
 
 export const ROTULO_SLA: Record<StatusSLA, string> = {
@@ -90,6 +107,8 @@ export function tempoEspera(aberturaISO: string, agora: Date = hoje()): string {
 /* ---------------- Classificação automática (Fase 6) ---------------- */
 export interface EntradaChamado {
   clienteNome: string
+  /** Id (relation) do cliente na coleção `clientes` — quando conhecido. */
+  clienteId?: string
   tipo: TipoChamado
   descricao: string
   equipamento?: string
@@ -154,7 +173,9 @@ export function classificarChamado(
     slaHoras = entrada.prazoHoras ?? 168
     motivos.push(`Prazo manual definido na abertura: ${slaHoras}h.`)
   } else {
-    slaHoras = MATRIZ_SLA[entrada.tipo as 'Suporte N1' | 'Suporte N2'][prioridade]
+    slaHoras =
+      MATRIZ_SLA[entrada.tipo as keyof typeof MATRIZ_SLA]?.[prioridade] ??
+      MATRIZ_SLA['Suporte de TI'][prioridade]
     motivos.push(`Matriz de SLA ${entrada.tipo} · prioridade ${prioridade} → ${slaHoras}h.`)
   }
 

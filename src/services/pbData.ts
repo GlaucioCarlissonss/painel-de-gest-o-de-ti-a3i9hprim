@@ -52,6 +52,13 @@ const TIPOS_CHAMADO: TipoChamado[] = [
   'Projeto de Infra',
   'Dados',
   'Automação',
+  'Locação de Equipamento',
+  'Hora-Homem TI',
+  'Suporte de TI',
+  'Manutenção de Equipamentos',
+  'Desenvolvimento de Soluções',
+  'Automações',
+  'Agentes Autônomos',
 ]
 const TIPOS_EQUIPAMENTO: TipoEquipamento[] = [
   'Impressora Laser',
@@ -111,6 +118,7 @@ export function mapChamado(rec: Record<string, unknown>): Chamado {
     id: str(rec.id),
     numero: str(rec.numero),
     cliente: str(rec.cliente),
+    clienteId: str(rec.clienteId) || undefined,
     equipamento: str(rec.equipamento) || undefined,
     tipo: enumerar(rec.tipo, TIPOS_CHAMADO, 'Suporte N1'),
     prioridade: enumerar(
@@ -148,6 +156,7 @@ export function mapTecnico(rec: Record<string, unknown>): Tecnico {
 
 export function mapCliente(rec: Record<string, unknown>): Cliente {
   return {
+    id: str(rec.id) || undefined,
     nome: str(rec.nome),
     segmento: str(rec.segmento),
     contrato: enumerar(rec.contrato, ['enterprise', 'padrao'] as Cliente['contrato'][], 'padrao'),

@@ -51,7 +51,7 @@ export default function Layout() {
         {/* Marca: nome da FERRAMENTA em destaque, "by IARX" pequeno na linha da
             descrição. Sobre fundo claro, cor de leitura (sem tonClaro). */}
         <div className="flex items-center gap-3 px-5 py-6 border-b border-[#E2E4E8]">
-          <LogoIarx subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
+          <LogoIarx subtitulo="Service Desk S&A" />
         </div>
 
         {/* Primary Navigation */}
@@ -108,7 +108,7 @@ export default function Layout() {
             <Menu className="w-6 h-6" />
           </button>
           <div className="flex items-center gap-2">
-            <LogoIarx subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
+            <LogoIarx subtitulo="Service Desk S&A" />
           </div>
         </div>
 
@@ -142,7 +142,7 @@ export default function Layout() {
       >
         <div className="flex items-center justify-between px-5 py-5 border-b border-[#E2E4E8]">
           <div className="flex items-center gap-2.5">
-            <LogoIarx subtitulo="Locações & Atendimento" ferramenta="Service Desk" />
+            <LogoIarx subtitulo="Service Desk S&A" />
           </div>
           <button
             type="button"
@@ -263,9 +263,11 @@ export default function Layout() {
         {/* Global Footer note */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 border-t border-[#E2E4E8] bg-white/60 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-            <span>Service Desk v1.0 · by</span>
+            <span>Serviços & Atendimento v1.0 · by</span>
             <AssinaturaIarx />
-            <span className="text-slate-400">· Locação de Equipamentos de TI & Service Desk</span>
+            <span className="text-slate-400">
+              · Service Desk S&A — serviços de TI, locação, manutenção e soluções
+            </span>
           </span>
           <span className="text-slate-400">Conectado ao banco Skip Cloud (PocketBase)</span>
         </footer>

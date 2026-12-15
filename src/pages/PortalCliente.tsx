@@ -31,6 +31,9 @@ export default function PortalCliente() {
   // dados dele (nomeVinculo vem do vínculo contato_email no banco).
   const clienteEfetivo = clienteLogado ?? clienteSel
   const selecionavel = clienteLogado === null
+  // Vínculo por ID: o cliente logado/selecionado resolve para o registro da
+  // coleção clientes; chamados antigos (sem clienteId) caem no fallback por nome.
+  const clienteEfetivoId = clientes.find((c) => c.nome === clienteEfetivo)?.id
   if (
     clienteLogado &&
     clienteEfetivo &&
@@ -48,9 +51,13 @@ export default function PortalCliente() {
   const chamadosDoCliente = useMemo(
     () =>
       [...chamados, ...CHAMADOS_HISTORICOS]
-        .filter((c) => c.cliente === clienteEfetivo)
+        .filter((c) =>
+          clienteEfetivoId
+            ? c.clienteId === clienteEfetivoId || c.cliente === clienteEfetivo
+            : c.cliente === clienteEfetivo,
+        )
         .sort((a, b) => new Date(b.aberturaISO).getTime() - new Date(a.aberturaISO).getTime()),
-    [chamados, clienteEfetivo],
+    [chamados, clienteEfetivo, clienteEfetivoId],
   )
   const ativos = chamadosDoCliente.filter((c) => c.status !== 'Fechado' && c.status !== 'Resolvido')
   const resolvidos = chamadosDoCliente.filter(
@@ -195,6 +202,7 @@ export default function PortalCliente() {
         aberto={botAberto}
         onFechar={() => setBotAberto(false)}
         clienteNome={clienteEfetivo}
+        clienteId={clienteEfetivoId}
         locacoesDoCliente={locacoesDoCliente}
         onEnviar={(entrada, anexos) => abrirChamado(entrada, true, anexos)}
       />
