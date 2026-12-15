@@ -41,7 +41,7 @@ export default function FaqChat({ categoria = '', variante = 'painel', className
       id: 0,
       autor: 'bot',
       texto:
-        'Olá! 👋 Sou o assistente do Service Desk IARX. Pergunte o que quiser sobre chamados, locações, SLA ou o uso da plataforma — ou toque numa sugestão abaixo.',
+        'Olá! 👋 Sou o assistente do Serviços & Atendimento IARX. Pergunte o que quiser sobre chamados, locações, SLA ou o uso da plataforma — ou toque numa sugestão abaixo.',
       sugestoes: SUGESTOES_INICIAIS,
       semMatch: false,
     },

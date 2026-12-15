@@ -627,7 +627,9 @@ export function PainelTv() {
               <BarrasIarx className="h-10 w-10" />
               <div className="leading-tight">
                 <p className="text-2xl font-bold tracking-tight text-white">IARX</p>
-                <p className="text-xs font-medium text-slate-400">Service Desk · Gestão à Vista</p>
+                <p className="text-xs font-medium text-slate-400">
+                  Service Desk S&A · Gestão à Vista
+                </p>
               </div>
             </>
           )}

@@ -15,7 +15,7 @@ const NotFound = () => {
     <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] p-4 text-[#0F172A]">
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm">
         <div className="flex justify-center mb-4">
-          <LogoIarx subtitulo="Service Desk" />
+          <LogoIarx subtitulo="Service Desk S&A" />
         </div>
         <div className="w-16 h-16 rounded-2xl bg-iarx-amarelo-claro text-iarx-amarelo-escuro flex items-center justify-center mx-auto mb-4 border border-iarx-amarelo/40">
           <AlertTriangle className="w-8 h-8" />

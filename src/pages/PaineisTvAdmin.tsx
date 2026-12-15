@@ -170,7 +170,7 @@ const FORM_VAZIO: FormPainel = {
   intervaloSegundos: TEMPO_PADRAO,
   ativo: true,
   avisos: '',
-  rodape: 'Service Desk IARX · Gestão à Vista',
+  rodape: 'Service Desk S&A · Gestão à Vista',
   corPrimaria: COR_PRIMARIA_PADRAO,
   corFundo: COR_FUNDO_PADRAO,
   logoAtual: null,
@@ -715,7 +715,7 @@ export default function PaineisTvAdmin() {
                 id="painel-rodape"
                 value={form.rodape}
                 onChange={(e) => setForm((f) => ({ ...f, rodape: e.target.value }))}
-                placeholder="Ex.: Service Desk IARX · Gestão à Vista"
+                placeholder="Ex.: Service Desk S&A · Gestão à Vista"
                 maxLength={300}
               />
             </div>

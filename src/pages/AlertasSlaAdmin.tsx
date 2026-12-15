@@ -76,7 +76,7 @@ export default function AlertasSlaAdmin() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Alertas de SLA via WhatsApp | Service Desk IARX'
+    document.title = 'Alertas de SLA via WhatsApp | Serviços & Atendimento'
     void carregar()
   }, [carregar])
 
@@ -427,7 +427,7 @@ export default function AlertasSlaAdmin() {
 
       <footer className="flex items-center gap-2 text-xs text-slate-400">
         <LogoIarx wordmark={false} className="[&_svg]:h-4 [&_svg]:w-4" />
-        Service Desk IARX · alertas enviados pela Evolution API (canal próprio do app)
+        Serviços & Atendimento IARX · alertas enviados pela Evolution API (canal próprio do app)
       </footer>
     </div>
   )

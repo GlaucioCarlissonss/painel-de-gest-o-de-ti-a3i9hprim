@@ -33,7 +33,7 @@ export default function Login() {
   const destino =
     (location.state as { de?: string } | null)?.de ?? HOME_POR_PERFIL[usuario?.perfil ?? 'admin']
   useEffect(() => {
-    document.title = 'Entrar | Service Desk'
+    document.title = 'Entrar | Serviços & Atendimento'
   }, [])
 
   if (!verificando && usuario) return <Navigate to={destino} replace />
@@ -67,19 +67,15 @@ export default function Login() {
       <aside className="lg:w-[42%] bg-[#F4F5F7] border-r border-[#E2E4E8] text-[#2B2F36] flex flex-col justify-between p-8 lg:p-12">
         {/* Marca: nome da FERRAMENTA em destaque, "by IARX" na linha da descrição. */}
         <div className="flex items-center gap-3">
-          <LogoIarx
-            subtitulo="Locações & Atendimento"
-            ferramenta="Service Desk"
-            className="[&_svg]:h-11 [&_svg]:w-11"
-          />
+          <LogoIarx subtitulo="Service Desk S&A" className="[&_svg]:h-11 [&_svg]:w-11" />
         </div>
         <div className="my-10 lg:my-0">
           <h1 className="text-3xl lg:text-4xl font-bold text-[#2B2F36] leading-tight max-w-md">
-            Service Desk
+            Serviços & Atendimento
           </h1>
           <p className="mt-4 text-sm lg:text-base text-[#4B5563] max-w-md">
-            Locação de equipamentos, service desk com SLA e visão de resultado — um acesso unificado
-            para gestores, técnicos e clientes.
+            Serviços de TI, locação de equipamentos, atendimento com SLA e visão de resultado — um
+            acesso unificado para gestores, técnicos e clientes.
           </p>
         </div>
         <p className="text-xs text-[#6B7280] flex items-center gap-2">
